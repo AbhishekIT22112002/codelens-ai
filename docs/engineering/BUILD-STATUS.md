@@ -31,23 +31,37 @@ not written yet. Three prepared workflow scripts are sitting in
 
 ---
 
-## Git remotes (two GitHub accounts)
+## Git remote and account
 
-This project is mirrored to two private repos via SSH host aliases defined in `~/.ssh/config`:
+This project lives **only in the personal GitHub account**:
 
 ```
-origin    git@github.com-work:abhishekanand-tech/codelens-ai.git       (work)
-personal  git@github.com-personal:AbhishekIT22112002/codelens-ai.git   (personal)
+origin  git@github.com-personal:AbhishekIT22112002/codelens-ai.git   (private)
 ```
 
-`github.com-work` / `github.com-personal` are **aliases, not domains** — both resolve to
-github.com but present different keys (`id_ed25519` and `id_ed25519_personal`), with
-`IdentitiesOnly yes` so SSH cannot silently fall back to the wrong identity.
+`github.com-personal` is an **SSH host alias, not a domain**. `~/.ssh/config` defines two
+aliases that both resolve to github.com but present different keys:
 
-Commits use the personal identity
-(`Abhishek Anand <101055692+AbhishekIT22112002@users.noreply.github.com>`), set locally on
-this repo — no real email is exposed in history. **Push both remotes** to keep the histories
-identical: `git push origin main && git push personal main`.
+| Alias | Key | Authenticates as |
+|---|---|---|
+| `github.com-personal` | `~/.ssh/id_ed25519_personal` | AbhishekIT22112002 |
+| `github.com-work` | `~/.ssh/id_ed25519` | abhishekanand-tech |
+| `github.com` (bare) | `~/.ssh/id_ed25519` | abhishekanand-tech (default) |
+
+`IdentitiesOnly yes` is set on each, so SSH cannot silently fall back to the wrong key and
+push as the wrong account.
+
+Commits are authored as
+`Abhishek Anand <101055692+AbhishekIT22112002@users.noreply.github.com>` — set locally on this
+repo, so no real email appears in history.
+
+> **`gh` defaults to the work account.** Before running any `gh` command against this project
+> (creating a PR, an issue, a release), switch first:
+> ```bash
+> gh auth switch --user AbhishekIT22112002    # personal — use this for CodeLens
+> gh auth switch --user abhishekanand-tech    # back to work
+> ```
+> Plain `git push` is unaffected — it goes over the SSH alias, not through `gh`.
 
 ## Verified facts (do not re-derive)
 
