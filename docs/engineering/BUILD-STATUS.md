@@ -31,6 +31,24 @@ not written yet. Three prepared workflow scripts are sitting in
 
 ---
 
+## Git remotes (two GitHub accounts)
+
+This project is mirrored to two private repos via SSH host aliases defined in `~/.ssh/config`:
+
+```
+origin    git@github.com-work:abhishekanand-tech/codelens-ai.git       (work)
+personal  git@github.com-personal:AbhishekIT22112002/codelens-ai.git   (personal)
+```
+
+`github.com-work` / `github.com-personal` are **aliases, not domains** — both resolve to
+github.com but present different keys (`id_ed25519` and `id_ed25519_personal`), with
+`IdentitiesOnly yes` so SSH cannot silently fall back to the wrong identity.
+
+Commits use the personal identity
+(`Abhishek Anand <101055692+AbhishekIT22112002@users.noreply.github.com>`), set locally on
+this repo — no real email is exposed in history. **Push both remotes** to keep the histories
+identical: `git push origin main && git push personal main`.
+
 ## Verified facts (do not re-derive)
 
 These were checked by actually running them, not assumed:
