@@ -1,0 +1,38 @@
+# Static-analysis toolchain.
+#
+# These are NOT libraries the application imports — they are external programs that
+# `codelens_analyzer.static_analysis` invokes as sandboxed subprocesses (no shell, stripped
+# environment, hard timeout, never installing or executing analysed repository code; see
+# ADR-0013). They live in their own requirements file for two reasons:
+#
+#   1. Honesty about the dependency: the API and workers run perfectly without them.
+#      `StaticTool.is_available()` returns False and the tool is recorded in
+#      `pr_analyses.signals["tools_skipped"]` (build-contract section 15).
+#   2. Blast radius: this toolchain is heavy and churns fast (semgrep alone pulls a large
+#      transitive tree). Keeping it out of requirements.txt means a resolver conflict here
+#      can never break the API's own dependency graph.
+#
+# Installed as a separate Docker layer after requirements.txt. ESLint and `npm audit` are
+# not here — they come from the nodejs/npm packages installed in the image, and are run via
+# `npx --no-install` so they can never fetch anything at analysis time.
+
+# Python linting -> FindingCategory.LINT / COMPLEXITY / PERFORMANCE
+ruff==0.8.4
+
+# Python type checking -> FindingCategory.TYPE_ERROR
+# Run with --ignore-missing-imports --no-site-packages so it never needs the analysed
+# project's own dependencies installed.
+mypy==1.14.0
+
+# NOT HERE: semgrep and pip-audit.
+#
+# Both pin dependency versions that conflict with the application's own — semgrep requires
+# PyJWT 2.13 while the API pins pyjwt==2.10.1, which makes the install unresolvable:
+#
+#   ERROR: Cannot install semgrep and pyjwt==2.10.1 because these package versions have
+#   conflicting dependencies.
+#
+# Since they are invoked as subprocesses and never imported, the Dockerfile installs each
+# into its OWN virtualenv under /opt/tools and exposes only the entrypoint on PATH. That
+# removes the conflict permanently instead of pinning the application to a linter's
+# transitive dependency graph. See the "isolated CLI tools" layer in backend/Dockerfile.

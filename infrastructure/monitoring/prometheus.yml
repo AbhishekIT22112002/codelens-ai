@@ -1,0 +1,58 @@
+# CodeLens AI — Prometheus scrape configuration (container: codelens-prom).
+#
+# The FastAPI process exposes the shared registry defined in app/core/metrics.py at
+# /metrics (mounted in app/main.py without the /api/v1 prefix). Celery workers publish
+# through the same registry via the API process, so `codelens-api` is the single job that
+# carries both HTTP and analysis-pipeline series.
+
+global:
+  scrape_interval: 15s
+  scrape_timeout: 10s
+  evaluation_interval: 15s
+  external_labels:
+    monitor: codelens
+    environment: local
+
+# No alertmanager / rule files in the local topology; both slots are wired so a deployment
+# only has to drop files in.
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []
+
+rule_files: []
+
+scrape_configs:
+  # --------------------------------------------------------------------------------
+  # CodeLens API — analysis, queue, LLM, findings and HTTP metrics.
+  # --------------------------------------------------------------------------------
+  - job_name: codelens-api
+    metrics_path: /metrics
+    scheme: http
+    scrape_interval: 15s
+    scrape_timeout: 10s
+    honor_labels: false
+    static_configs:
+      - targets:
+          - api:8000
+        labels:
+          service: codelens
+          component: api
+    metric_relabel_configs:
+      # Drop the per-process Python GC series: high cardinality, no operational value here.
+      - source_labels: [__name__]
+        regex: python_gc_.*
+        action: drop
+
+  # --------------------------------------------------------------------------------
+  # Prometheus self-scrape.
+  # --------------------------------------------------------------------------------
+  - job_name: prometheus
+    metrics_path: /metrics
+    scrape_interval: 30s
+    static_configs:
+      - targets:
+          - localhost:9090
+        labels:
+          service: codelens
+          component: prometheus

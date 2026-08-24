@@ -1,0 +1,160 @@
+# CodeLens AI — backend tooling configuration.
+#
+# This file intentionally declares NO [build-system] / [project] table: the backend is an
+# application, not a distributable package. Runtime dependencies are pinned in
+# requirements.txt (build-contract §14); dev tooling in requirements-dev.txt.
+
+# =====================================================================================
+# Ruff — linting + formatting
+# =====================================================================================
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["."]
+extend-exclude = ["alembic/versions", ".venv", "build", "dist"]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort
+    "B",    # flake8-bugbear
+    "C4",   # flake8-comprehensions
+    "UP",   # pyupgrade
+    "SIM",  # flake8-simplify
+    "PTH",  # flake8-use-pathlib
+    "RUF",  # ruff-specific
+    "ASYNC",
+]
+ignore = [
+    "B008",    # FastAPI uses function calls (Depends/Query) in argument defaults
+    "B904",    # `raise ... from err` is not always desirable in translation layers
+    "SIM105",  # contextlib.suppress is not always clearer than try/except/pass
+    "RUF012",  # ClassVar annotations are noisy on SQLAlchemy/pydantic models
+    "RUF100",  # `noqa` codes may target rules that are not enabled in this config
+    "UP038",   # `isinstance(x, (A, B))` is faster than the PEP-604 form; rule deprecated
+]
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"]           # re-exports
+"tests/**/*.py" = ["E501", "B011"]
+"alembic/env.py" = ["E402"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "codelens_analyzer", "codelens_ml"]
+combine-as-imports = true
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+docstring-code-format = true
+
+# =====================================================================================
+# mypy — static typing
+# =====================================================================================
+[tool.mypy]
+python_version = "3.12"
+files = ["app"]
+plugins = ["pydantic.mypy"]
+namespace_packages = true
+explicit_package_bases = true
+check_untyped_defs = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+no_implicit_optional = true
+strict_equality = true
+warn_redundant_casts = true
+warn_unused_configs = true
+warn_unused_ignores = false
+warn_return_any = false
+ignore_missing_imports = true
+show_error_codes = true
+pretty = true
+exclude = ["^alembic/versions/", "^build/", "^dist/"]
+
+[[tool.mypy.overrides]]
+module = ["tests.*"]
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+
+[[tool.mypy.overrides]]
+module = [
+    "celery.*",
+    "kombu.*",
+    "qdrant_client.*",
+    "opentelemetry.*",
+    "prometheus_client.*",
+    "git.*",
+    "codelens_analyzer.*",
+    "codelens_ml.*",
+    "sse_starlette.*",
+    "fakeredis.*",
+]
+ignore_missing_imports = true
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
+
+# =====================================================================================
+# pytest
+# =====================================================================================
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra --strict-markers --strict-config"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = [
+    "error::DeprecationWarning:app.*",
+    "ignore::DeprecationWarning",
+    "ignore::PendingDeprecationWarning",
+]
+markers = [
+    "integration: requires Postgres/Redis/Qdrant to be reachable",
+    "slow: takes more than a couple of seconds",
+    "e2e: exercises the full webhook -> analysis -> publish pipeline",
+]
+
+# =====================================================================================
+# coverage
+# =====================================================================================
+[tool.coverage.run]
+source = ["app"]
+branch = true
+parallel = true
+omit = [
+    "app/__init__.py",
+    "alembic/*",
+    "tests/*",
+]
+
+[tool.coverage.paths]
+source = ["app", "*/app"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+precision = 1
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "if __name__ == .__main__.:",
+    "raise NotImplementedError",
+    "@(abc\\.)?abstractmethod",
+    "class .*\\(Protocol\\):",
+    "\\.\\.\\.$",
+]
+
+[tool.coverage.html]
+directory = "htmlcov"
+
+[tool.coverage.xml]
+output = "coverage.xml"

@@ -1,0 +1,30 @@
+# CodeLens AI — Grafana datasource provisioning.
+# Mounted read-only at /etc/grafana/provisioning/datasources/prometheus.yml.
+# The `uid` is stable and is what infrastructure/monitoring/grafana/dashboards/*.json
+# resolves its default datasource variable to.
+
+apiVersion: 1
+
+deleteDatasources:
+  - name: Prometheus
+    orgId: 1
+
+datasources:
+  - name: Prometheus
+    uid: codelens-prometheus
+    type: prometheus
+    access: proxy
+    orgId: 1
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
+    jsonData:
+      httpMethod: POST
+      manageAlerts: false
+      timeInterval: 15s
+      queryTimeout: 60s
+      prometheusType: Prometheus
+      prometheusVersion: 3.0.1
+      cacheLevel: Low
+      incrementalQuerying: false
+      exemplarTraceIdDestinations: []

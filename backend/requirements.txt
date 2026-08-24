@@ -1,0 +1,59 @@
+# CodeLens AI — backend runtime dependencies.
+#
+# Versions are NORMATIVE (docs/engineering/build-contract.md §14). Do not float them.
+# Dev/test-only tooling lives in requirements-dev.txt.
+#
+# The `analyzer/` and `ml/` packages are installed separately from the repository root
+# (the backend Docker build context is the repo root):
+#     pip install ./analyzer ./ml
+
+# --- Web framework -------------------------------------------------------------------
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20
+sse-starlette==2.2.1
+
+# --- Validation / settings -----------------------------------------------------------
+pydantic==2.10.4
+pydantic-settings==2.7.0
+email-validator==2.2.0
+
+# --- Persistence ---------------------------------------------------------------------
+sqlalchemy==2.0.36
+alembic==1.14.0
+psycopg[binary]==3.2.3
+
+# --- Queue / cache -------------------------------------------------------------------
+redis==5.2.1
+celery==5.4.0
+
+# --- HTTP client / auth / crypto -----------------------------------------------------
+httpx==0.28.1
+pyjwt[crypto]==2.10.1
+bcrypt==4.2.1
+cryptography==44.0.0
+
+# --- Observability -------------------------------------------------------------------
+structlog==24.4.0
+prometheus-client==0.21.1
+
+# --- Vector store --------------------------------------------------------------------
+qdrant-client==1.12.2
+
+# --- Utilities -----------------------------------------------------------------------
+tenacity==9.0.0
+orjson==3.10.13
+GitPython==3.1.43
+
+# --- Optional: OpenTelemetry ---------------------------------------------------------
+# app/core/telemetry.py imports these lazily and no-ops when they are absent, so they are
+# deliberately NOT hard dependencies. Enable tracing by installing them alongside this
+# file and setting OTEL_ENABLED=true:
+#
+#   opentelemetry-sdk==1.29.0
+#   opentelemetry-exporter-otlp-proto-http==1.29.0
+#   opentelemetry-instrumentation-fastapi==0.50b0
+#   opentelemetry-instrumentation-sqlalchemy==0.50b0
+#   opentelemetry-instrumentation-celery==0.50b0
+#   opentelemetry-instrumentation-requests==0.50b0
+#   opentelemetry-instrumentation-httpx==0.50b0

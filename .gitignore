@@ -1,0 +1,215 @@
+# ==============================================================================
+# CodeLens AI — repository ignore rules
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# Secrets & local configuration
+# ------------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+!**/testdata/**/*.pem
+secrets/
+.secrets/
+credentials.json
+
+# ------------------------------------------------------------------------------
+# Python
+# ------------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.pyd
+.Python
+.python-version
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+.virtualenv/
+
+# Packaging / build artifacts
+build/
+dist/
+sdist/
+wheels/
+develop-eggs/
+downloads/
+eggs/
+.eggs/
+parts/
+var/
+*.egg-info/
+*.egg
+MANIFEST
+pip-wheel-metadata/
+share/python-wheels/
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.dmypy.json
+dmypy.json
+.pytype/
+.pyre/
+.cache/
+.hypothesis/
+.tox/
+.nox/
+cython_debug/
+
+# Coverage
+.coverage
+.coverage.*
+coverage/
+coverage.xml
+htmlcov/
+nosetests.xml
+*.cover
+junit.xml
+report.xml
+
+# Notebooks
+.ipynb_checkpoints/
+
+# ------------------------------------------------------------------------------
+# Node / frontend
+# ------------------------------------------------------------------------------
+node_modules/
+.npm/
+.yarn/
+.pnp.*
+.pnpm-store/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+.eslintcache
+.stylelintcache
+.vite/
+vite.config.*.timestamp-*
+frontend/dist/
+frontend/dist-ssr/
+frontend/coverage/
+frontend/.vite/
+*.local
+
+# ------------------------------------------------------------------------------
+# CodeLens runtime data
+# ------------------------------------------------------------------------------
+# Cloned repositories fetched for analysis (never commit third-party source)
+clones/
+repos/
+tmp/
+.tmp/
+
+# Trained ML artifacts and the model registry manifest
+models/*.json
+models/*.joblib
+models/*.pkl
+models/*.ubj
+models/*.bin
+ml/models/*
+!ml/models/.gitkeep
+
+# Local databases / dumps
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+*.dump
+*.sql.gz
+
+# ------------------------------------------------------------------------------
+# Docker / infrastructure volumes & local state
+# ------------------------------------------------------------------------------
+.docker/
+docker-compose.override.yml
+docker-compose.*.local.yml
+volumes/
+.volumes/
+infrastructure/**/data/
+infrastructure/monitoring/grafana/data/
+infrastructure/monitoring/prometheus/data/
+postgres-data/
+pgdata/
+redis-data/
+qdrant-data/
+qdrant_storage/
+grafana-data/
+prometheus-data/
+
+# Terraform
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+crash.*.log
+
+# ------------------------------------------------------------------------------
+# Logs & process files
+# ------------------------------------------------------------------------------
+logs/
+*.log
+*.pid
+*.seed
+*.pid.lock
+celerybeat-schedule
+celerybeat-schedule.*
+celerybeat.pid
+
+# ------------------------------------------------------------------------------
+# Editors & IDEs
+# ------------------------------------------------------------------------------
+.idea/
+.vscode/
+!.vscode/extensions.json
+!.vscode/settings.example.json
+*.iml
+*.ipr
+*.iws
+*.swp
+*.swo
+*~
+.project
+.classpath
+.settings/
+*.sublime-workspace
+*.sublime-project
+.history/
+
+# ------------------------------------------------------------------------------
+# Operating systems
+# ------------------------------------------------------------------------------
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+.AppleDouble
+.LSOverride
+Icon?
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+*.lnk
+
+# ------------------------------------------------------------------------------
+# Misc
+# ------------------------------------------------------------------------------
+*.bak
+*.orig
+*.rej
+*.tmp

@@ -1,0 +1,146 @@
+# ==============================================================================
+# CodeLens AI — Docker build context exclusions
+#
+# The backend image is built with the REPOSITORY ROOT as its build context
+# (`dockerfile: backend/Dockerfile`) so that `analyzer/` and `ml/` can be
+# installed into the image. Therefore this file must keep `backend/`,
+# `analyzer/` and `ml/` sources in the context and only strip out everything
+# that would bloat it, invalidate the layer cache, or leak local secrets.
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# Secrets & local configuration (NEVER bake these into an image)
+# ------------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+.secrets/
+credentials.json
+
+# ------------------------------------------------------------------------------
+# Version control & CI metadata
+# ------------------------------------------------------------------------------
+.git
+.git/
+.gitignore
+.gitattributes
+.github
+.dockerignore
+.editorconfig
+
+# ------------------------------------------------------------------------------
+# Node / frontend
+# ------------------------------------------------------------------------------
+node_modules
+**/node_modules
+frontend/dist
+frontend/dist-ssr
+frontend/coverage
+frontend/.vite
+.npm
+.yarn
+.pnpm-store
+.eslintcache
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ------------------------------------------------------------------------------
+# Python
+# ------------------------------------------------------------------------------
+__pycache__
+**/__pycache__
+*.py[cod]
+*.so
+.venv
+venv
+env
+ENV
+**/.venv
+build
+dist
+**/build
+**/dist
+*.egg-info
+**/*.egg-info
+.eggs
+.tox
+.nox
+
+# Tool caches
+.pytest_cache
+**/.pytest_cache
+.ruff_cache
+**/.ruff_cache
+.mypy_cache
+**/.mypy_cache
+.hypothesis
+.cache
+.ipynb_checkpoints
+
+# Coverage
+coverage
+**/coverage
+.coverage
+.coverage.*
+coverage.xml
+htmlcov
+junit.xml
+
+# ------------------------------------------------------------------------------
+# Runtime data & artifacts
+# ------------------------------------------------------------------------------
+clones
+repos
+tmp
+.tmp
+logs
+*.log
+*.pid
+celerybeat-schedule*
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+ml/models
+models/*.json
+models/*.joblib
+models/*.pkl
+
+# ------------------------------------------------------------------------------
+# Infrastructure & local orchestration (not needed inside application images)
+# ------------------------------------------------------------------------------
+docker-compose.yml
+docker-compose.*.yml
+Makefile
+infrastructure
+volumes
+.volumes
+.docker
+.terraform
+*.tfstate
+*.tfstate.*
+
+# ------------------------------------------------------------------------------
+# Documentation — exclude everything except the top-level README the images
+# reference for their OCI labels / package metadata.
+# ------------------------------------------------------------------------------
+**/*.md
+!README.md
+docs
+requirements_Docs.docx
+
+# ------------------------------------------------------------------------------
+# Editors & operating systems
+# ------------------------------------------------------------------------------
+.idea
+.vscode
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini

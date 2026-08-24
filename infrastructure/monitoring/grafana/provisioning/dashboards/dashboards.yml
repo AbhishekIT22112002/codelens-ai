@@ -1,0 +1,18 @@
+# CodeLens AI — Grafana dashboard provisioning.
+# Mounted read-only at /etc/grafana/provisioning/dashboards/dashboards.yml; the JSON files
+# themselves are mounted at /var/lib/grafana/dashboards.
+
+apiVersion: 1
+
+providers:
+  - name: codelens
+    orgId: 1
+    folder: CodeLens
+    folderUid: codelens
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false

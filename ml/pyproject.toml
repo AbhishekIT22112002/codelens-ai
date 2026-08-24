@@ -1,0 +1,83 @@
+[build-system]
+requires = ["setuptools>=75.6.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "codelens-ml"
+version = "0.1.0"
+description = "Defect-prediction dataset construction, training and inference for CodeLens AI."
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "Proprietary" }
+authors = [{ name = "CodeLens AI" }]
+keywords = ["defect-prediction", "code-review", "xgboost", "szz", "static-analysis"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "Topic :: Software Development :: Quality Assurance",
+]
+
+# Pinned per build-contract section 14. GitPython is deliberately absent: dataset.py
+# shells out to `git` so the ML package stays dependency-light.
+dependencies = [
+  "scikit-learn==1.6.0",
+  "xgboost==2.1.3",
+  "pandas==2.2.3",
+  "numpy==2.2.1",
+  "joblib==1.4.2",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest==8.3.4",
+  "pytest-cov==6.0.0",
+  "ruff==0.8.4",
+  "mypy==1.14.0",
+]
+
+[project.scripts]
+codelens-ml = "codelens_ml.cli:main"
+
+[tool.setuptools]
+packages = ["codelens_ml"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["codelens_ml", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "C4", "SIM", "RUF", "ARG", "PTH", "S", "BLE"]
+ignore = ["B008", "RUF012"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["codelens_ml"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["ARG", "S101"]
+
+[tool.mypy]
+python_version = "3.12"
+warn_unused_configs = true
+warn_redundant_casts = true
+disallow_untyped_defs = true
+ignore_missing_imports = true
+plugins = []
+
+[[tool.mypy.overrides]]
+module = ["tests.*"]
+disallow_untyped_defs = false
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+# Makes `codelens_ml` importable straight from a checkout (relative to rootdir = ml/),
+# so `pytest ml/tests` works in CI even before `pip install -e ml`.
+pythonpath = ["."]
+addopts = "-q --strict-markers"
+filterwarnings = [
+  "ignore::DeprecationWarning",
+  "ignore::FutureWarning",
+]

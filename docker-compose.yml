@@ -1,0 +1,389 @@
+# CodeLens AI — local / single-host deployment topology.
+#
+#   docker compose up -d                          -> app only (db, redis, qdrant, api, worker, beat, web)
+#   docker compose --profile proxy up -d          -> + nginx reverse proxy on :8080
+#   docker compose --profile observability up -d  -> + prometheus (:9090) and grafana (:3001)
+#
+# The backend build context is the repository ROOT (see backend/Dockerfile) so that the
+# `analyzer/` and `ml/` packages can be installed into the image. api / worker / beat all
+# run the SAME image and differ only by `command`.
+#
+# `env_file` uses the long form with `required: false` so a clean checkout starts without a
+# .env file (every value below has an in-network default). Copy .env.example -> .env to
+# override secrets, GitHub App credentials and LLM keys.
+
+name: codelens
+
+# --------------------------------------------------------------------------------------
+# Shared fragments
+# --------------------------------------------------------------------------------------
+x-backend-env: &backend-env
+  # In-network hostnames always win over whatever is in .env (which is written for the
+  # host-side developer workflow, where everything is on localhost).
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-codelens}:${POSTGRES_PASSWORD:-codelens}@postgres:5432/${POSTGRES_DB:-codelens}
+  REDIS_URL: redis://redis:6379/0
+  CELERY_BROKER_URL: redis://redis:6379/1
+  CELERY_RESULT_BACKEND: redis://redis:6379/2
+  QDRANT_URL: http://qdrant:6333
+  CLONE_DIR: /tmp/codelens/repos
+  PROMETHEUS_ENABLED: "true"
+
+x-backend-service: &backend-service
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+  image: codelens/backend:local
+  restart: unless-stopped
+  env_file:
+    - path: .env
+      required: false
+  environment: *backend-env
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    qdrant:
+      condition: service_started
+  networks:
+    - codelens
+  logging: &default-logging
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+# --------------------------------------------------------------------------------------
+# Services
+# --------------------------------------------------------------------------------------
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: codelens-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-codelens}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-codelens}
+      POSTGRES_DB: ${POSTGRES_DB:-codelens}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    command:
+      - postgres
+      - -c
+      - max_connections=200
+      - -c
+      - shared_buffers=256MB
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-codelens} -d ${POSTGRES_DB:-codelens}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - codelens
+    logging: *default-logging
+
+  redis:
+    image: redis:7-alpine
+    container_name: codelens-redis
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --maxmemory-policy
+      - noeviction
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    networks:
+      - codelens
+    logging: *default-logging
+
+  qdrant:
+    image: qdrant/qdrant:v1.12.4
+    container_name: codelens-qdrant
+    restart: unless-stopped
+    environment:
+      QDRANT__SERVICE__HTTP_PORT: "6333"
+      QDRANT__SERVICE__GRPC_PORT: "6334"
+      QDRANT__LOG_LEVEL: ${QDRANT_LOG_LEVEL:-INFO}
+    ports:
+      - "${QDRANT_HTTP_PORT:-6333}:6333"
+      - "${QDRANT_GRPC_PORT:-6334}:6334"
+    volumes:
+      - qdrantdata:/qdrant/storage
+    networks:
+      - codelens
+    logging: *default-logging
+
+  api:
+    <<: *backend-service
+    container_name: codelens-api
+    command:
+      - sh
+      - -c
+      - >-
+        alembic upgrade head &&
+        exec uvicorn app.main:app
+        --host 0.0.0.0
+        --port 8000
+        --proxy-headers
+        --forwarded-allow-ips='*'
+        --timeout-keep-alive 65
+    ports:
+      - "${API_PORT:-8000}:8000"
+    volumes:
+      - clones:/tmp/codelens/repos
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  worker:
+    <<: *backend-service
+    container_name: codelens-worker
+    command:
+      - celery
+      - -A
+      - app.core.celery_app.celery_app
+      - worker
+      - -Q
+      - analysis,indexing,publish,default
+      - --concurrency=2
+      - -l
+      - info
+    # api owns `alembic upgrade head`; waiting for it to report healthy guarantees the
+    # schema exists before a worker opens its first session.
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+      api:
+        condition: service_healthy
+    volumes:
+      - clones:/tmp/codelens/repos
+    stop_grace_period: 60s
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - celery -A app.core.celery_app.celery_app inspect ping -d celery@$$(hostname) || exit 1
+      interval: 30s
+      timeout: 15s
+      retries: 5
+      start_period: 60s
+
+  beat:
+    <<: *backend-service
+    container_name: codelens-beat
+    command:
+      - celery
+      - -A
+      - app.core.celery_app.celery_app
+      - beat
+      - -l
+      - info
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+      api:
+        condition: service_healthy
+    # The image HEALTHCHECK probes :8000, which beat does not serve.
+    healthcheck:
+      disable: true
+    stop_grace_period: 30s
+
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-/api/v1}
+    image: codelens/web:local
+    container_name: codelens-web
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-5173}:80"
+    depends_on:
+      api:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - codelens
+    logging: *default-logging
+
+  proxy:
+    image: nginx:1.27-alpine
+    container_name: codelens-proxy
+    restart: unless-stopped
+    profiles:
+      - proxy
+    ports:
+      - "${PROXY_PORT:-8080}:80"
+    volumes:
+      - ./infrastructure/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/healthz || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - codelens
+    logging: *default-logging
+
+  prometheus:
+    image: prom/prometheus:v3.0.1
+    container_name: codelens-prom
+    restart: unless-stopped
+    profiles:
+      - observability
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${PROM_RETENTION:-15d}
+      - --web.console.libraries=/usr/share/prometheus/console_libraries
+      - --web.console.templates=/usr/share/prometheus/consoles
+      - --web.enable-lifecycle
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./infrastructure/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - promdata:/prometheus
+    depends_on:
+      api:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9090/-/healthy || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - codelens
+    logging: *default-logging
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    container_name: codelens-grafana
+    restart: unless-stopped
+    profiles:
+      - observability
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_INSTALL_PLUGINS: ""
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/codelens-overview.json
+    ports:
+      - "${GRAFANA_PORT:-3001}:3000"
+    volumes:
+      - ./infrastructure/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infrastructure/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    depends_on:
+      prometheus:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - codelens
+    logging: *default-logging
+
+  # ------------------------------------------------------------------------------------
+  # Local LLM. Opt in with:  docker compose --profile ollama up -d
+  # Then pull a model once:  docker compose exec ollama ollama pull qwen2.5-coder:3b
+  # and set LLM_PROVIDER=ollama in .env.
+  #
+  # This service exists for local development only. In a hosted deployment the LLM is
+  # Gemini or OpenAI, selected purely by LLM_PROVIDER, and this profile is never enabled.
+  # ------------------------------------------------------------------------------------
+  ollama:
+    image: ollama/ollama:0.5.4
+    container_name: codelens-ollama
+    restart: unless-stopped
+    profiles:
+      - ollama
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-10m}
+      # One model resident at a time keeps a 4 GB-VRAM laptop GPU from thrashing.
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_NUM_PARALLEL: "1"
+    ports:
+      - "${OLLAMA_PORT:-11434}:11434"
+    volumes:
+      - ollamadata:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+    networks:
+      - codelens
+    logging: *default-logging
+    # GPU passthrough needs the WSL2 backend plus the NVIDIA Container Toolkit. Uncomment
+    # to use the RTX 3050; without it Ollama runs on CPU, which is slower but works.
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+# --------------------------------------------------------------------------------------
+# Volumes / networks
+# --------------------------------------------------------------------------------------
+volumes:
+  pgdata:
+  redisdata:
+  qdrantdata:
+  ollamadata:
+  clones:
+  promdata:
+  grafanadata:
+
+networks:
+  codelens:
+    driver: bridge

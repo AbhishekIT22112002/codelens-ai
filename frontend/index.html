@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark light" />
+    <meta
+      name="description"
+      content="CodeLens AI — GitHub Pull Request risk analysis, dependency impact and code intelligence."
+    />
+    <meta name="theme-color" content="#0a0f1a" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%236366f1'/%3E%3Cpath d='M14 7a6.5 6.5 0 1 0 3.94 11.68l4.2 4.2a1.2 1.2 0 0 0 1.7-1.7l-4.2-4.2A6.5 6.5 0 0 0 14 7zm0 2.4a4.1 4.1 0 1 1 0 8.2 4.1 4.1 0 0 1 0-8.2z' fill='%23ffffff'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    />
+    <title>CodeLens AI</title>
+    <style>
+      /* Painted before the bundle loads so the first frame is never a white flash. */
+      html {
+        background-color: #ffffff;
+      }
+      html.dark {
+        background-color: #0a0f1a;
+      }
+      #app-boot {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.75rem;
+        font-family:
+          Inter,
+          ui-sans-serif,
+          system-ui,
+          sans-serif;
+        font-size: 0.875rem;
+        letter-spacing: 0.02em;
+        color: #64748b;
+      }
+      #app-boot .app-boot-dot {
+        width: 0.5rem;
+        height: 0.5rem;
+        border-radius: 9999px;
+        background-color: #6366f1;
+        animation: app-boot-pulse 1.2s ease-in-out infinite;
+      }
+      @keyframes app-boot-pulse {
+        0%,
+        100% {
+          opacity: 0.35;
+          transform: scale(0.85);
+        }
+        50% {
+          opacity: 1;
+          transform: scale(1);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #app-boot .app-boot-dot {
+          animation: none;
+        }
+      }
+    </style>
+    <script>
+      /*
+       * Apply the persisted theme before first paint (no FOUC).
+       * Storage contract (see src/lib/constants.ts THEME_STORAGE_KEY):
+       *   localStorage["codelens-theme"] = "light" | "dark" | "system"
+       * A zustand-persisted uiStore under "codelens-ui" is also honoured.
+       * Default is dark.
+       */
+      (function () {
+        var KEYS = ["codelens-theme", "codelens-ui"];
+        function readStoredTheme() {
+          for (var i = 0; i < KEYS.length; i += 1) {
+            var raw = null;
+            try {
+              raw = window.localStorage.getItem(KEYS[i]);
+            } catch (error) {
+              return null;
+            }
+            if (!raw) continue;
+            var value = raw;
+            if (raw.charAt(0) === "{" || raw.charAt(0) === '"') {
+              try {
+                var parsed = JSON.parse(raw);
+                if (typeof parsed === "string") {
+                  value = parsed;
+                } else if (parsed && typeof parsed === "object") {
+                  value =
+                    (parsed.state && parsed.state.theme) || parsed.theme || null;
+                }
+              } catch (error) {
+                value = null;
+              }
+            }
+            if (value === "light" || value === "dark" || value === "system") {
+              return value;
+            }
+          }
+          return null;
+        }
+        var theme = readStoredTheme() || "dark";
+        var prefersLight = false;
+        try {
+          prefersLight = window.matchMedia("(prefers-color-scheme: light)").matches;
+        } catch (error) {
+          prefersLight = false;
+        }
+        var resolved = theme === "system" ? (prefersLight ? "light" : "dark") : theme;
+        var root = document.documentElement;
+        root.classList.toggle("dark", resolved === "dark");
+        root.setAttribute("data-theme", resolved);
+        root.style.colorScheme = resolved;
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root">
+      <div id="app-boot">
+        <span class="app-boot-dot"></span>
+        <span>Loading CodeLens AI…</span>
+      </div>
+    </div>
+    <noscript>
+      <p style="padding: 2rem; font-family: sans-serif">
+        CodeLens AI requires JavaScript. Enable it to view the dashboard, or read the analysis
+        directly on your GitHub Pull Request.
+      </p>
+    </noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

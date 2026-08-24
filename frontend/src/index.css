@@ -1,0 +1,343 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * CodeLens AI design tokens.
+ *
+ * Values are bare HSL triples (`H S% L%`) so Tailwind can inject an alpha
+ * channel: every colour in tailwind.config.js is declared as
+ * `hsl(var(--token) / <alpha-value>)`.
+ *
+ * Palette: dark-first developer tooling — slate/zinc surfaces, indigo primary,
+ * green -> amber -> orange -> red risk ramp.
+ */
+
+@layer base {
+  :root {
+    color-scheme: light;
+
+    --background: 210 40% 99%;
+    --foreground: 222 47% 11%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 11%;
+
+    --primary: 243 75% 59%;
+    --primary-foreground: 210 40% 98%;
+
+    --secondary: 210 40% 96%;
+    --secondary-foreground: 222 47% 11%;
+
+    --muted: 210 40% 96%;
+    --muted-foreground: 215 16% 47%;
+
+    --accent: 226 100% 97%;
+    --accent-foreground: 243 68% 45%;
+
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 214 32% 91%;
+    --input: 214 32% 91%;
+    --ring: 243 75% 59%;
+
+    --chart-1: 243 75% 59%;
+    --chart-2: 173 58% 39%;
+    --chart-3: 25 95% 47%;
+    --chart-4: 280 65% 60%;
+    --chart-5: 199 89% 42%;
+
+    /* Risk ramp -------------------------------------------------------- */
+    --risk-low: 142 71% 33%;
+    --risk-low-foreground: 0 0% 100%;
+    --risk-low-muted: 142 60% 94%;
+
+    --risk-medium: 38 92% 40%;
+    --risk-medium-foreground: 0 0% 100%;
+    --risk-medium-muted: 45 100% 93%;
+
+    --risk-high: 25 95% 45%;
+    --risk-high-foreground: 0 0% 100%;
+    --risk-high-muted: 30 100% 94%;
+
+    --risk-critical: 0 72% 51%;
+    --risk-critical-foreground: 0 0% 100%;
+    --risk-critical-muted: 0 86% 96%;
+
+    /* Finding severity -------------------------------------------------- */
+    --severity-info: 199 89% 40%;
+    --severity-info-foreground: 0 0% 100%;
+    --severity-info-muted: 199 95% 94%;
+
+    --severity-low: 142 71% 33%;
+    --severity-low-foreground: 0 0% 100%;
+    --severity-low-muted: 142 60% 94%;
+
+    --severity-medium: 38 92% 40%;
+    --severity-medium-foreground: 0 0% 100%;
+    --severity-medium-muted: 45 100% 93%;
+
+    --severity-high: 25 95% 45%;
+    --severity-high-foreground: 0 0% 100%;
+    --severity-high-muted: 30 100% 94%;
+
+    --severity-critical: 0 72% 51%;
+    --severity-critical-foreground: 0 0% 100%;
+    --severity-critical-muted: 0 86% 96%;
+
+    /* Diff -------------------------------------------------------------- */
+    --added: 142 71% 33%;
+    --added-foreground: 143 64% 20%;
+    --added-muted: 141 72% 94%;
+
+    --removed: 0 72% 51%;
+    --removed-foreground: 0 70% 32%;
+    --removed-muted: 0 86% 96%;
+
+    --radius: 0.5rem;
+  }
+
+  .dark {
+    color-scheme: dark;
+
+    --background: 222 47% 7%;
+    --foreground: 213 31% 94%;
+
+    --card: 222 44% 10%;
+    --card-foreground: 213 31% 94%;
+
+    --popover: 222 44% 10%;
+    --popover-foreground: 213 31% 94%;
+
+    --primary: 239 84% 67%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 217 33% 16%;
+    --secondary-foreground: 213 31% 94%;
+
+    --muted: 217 33% 14%;
+    --muted-foreground: 215 20% 65%;
+
+    --accent: 217 33% 19%;
+    --accent-foreground: 213 31% 96%;
+
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 217 33% 18%;
+    --input: 217 30% 22%;
+    --ring: 239 84% 67%;
+
+    --chart-1: 239 84% 67%;
+    --chart-2: 172 66% 50%;
+    --chart-3: 25 95% 60%;
+    --chart-4: 280 70% 68%;
+    --chart-5: 199 89% 58%;
+
+    --risk-low: 142 69% 45%;
+    --risk-low-foreground: 144 80% 8%;
+    --risk-low-muted: 143 42% 14%;
+
+    --risk-medium: 41 96% 55%;
+    --risk-medium-foreground: 26 83% 10%;
+    --risk-medium-muted: 40 45% 15%;
+
+    --risk-high: 25 95% 58%;
+    --risk-high-foreground: 20 80% 10%;
+    --risk-high-muted: 24 50% 16%;
+
+    --risk-critical: 0 84% 62%;
+    --risk-critical-foreground: 0 0% 100%;
+    --risk-critical-muted: 0 45% 18%;
+
+    --severity-info: 199 89% 60%;
+    --severity-info-foreground: 205 90% 10%;
+    --severity-info-muted: 205 45% 17%;
+
+    --severity-low: 142 69% 45%;
+    --severity-low-foreground: 144 80% 8%;
+    --severity-low-muted: 143 42% 14%;
+
+    --severity-medium: 41 96% 55%;
+    --severity-medium-foreground: 26 83% 10%;
+    --severity-medium-muted: 40 45% 15%;
+
+    --severity-high: 25 95% 58%;
+    --severity-high-foreground: 20 80% 10%;
+    --severity-high-muted: 24 50% 16%;
+
+    --severity-critical: 0 84% 62%;
+    --severity-critical-foreground: 0 0% 100%;
+    --severity-critical-muted: 0 45% 18%;
+
+    --added: 142 69% 45%;
+    --added-foreground: 141 76% 80%;
+    --added-muted: 143 45% 13%;
+
+    --removed: 0 84% 62%;
+    --removed-foreground: 0 90% 85%;
+    --removed-muted: 0 45% 15%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings:
+      "rlig" 1,
+      "calt" 1;
+    text-rendering: optimizeLegibility;
+    min-height: 100vh;
+  }
+
+  /* Consistent focus treatment across native and Radix widgets. */
+  :focus-visible {
+    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
+
+  ::selection {
+    background-color: hsl(var(--primary) / 0.28);
+    color: hsl(var(--foreground));
+  }
+
+  /* Scrollbars ---------------------------------------------------------- */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--muted-foreground) / 0.35) transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: hsl(var(--muted-foreground) / 0.3);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: hsl(var(--muted-foreground) / 0.55);
+  }
+
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  /* Keep numeric dashboards from shifting as values change. */
+  .tabular-nums,
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  /* Monaco harmonisation: the editor ships its own themes, so we align its
+     chrome with the surrounding card surface instead of fighting it. */
+  .monaco-editor,
+  .monaco-editor-background,
+  .monaco-editor .overflow-guard,
+  .monaco-editor .margin,
+  .monaco-editor .monaco-editor-background {
+    background-color: hsl(var(--card)) !important;
+  }
+
+  .monaco-editor .line-numbers {
+    color: hsl(var(--muted-foreground) / 0.8) !important;
+  }
+
+  .monaco-editor .current-line ~ .line-numbers {
+    color: hsl(var(--foreground)) !important;
+  }
+
+  .monaco-editor .scroll-decoration {
+    box-shadow: none !important;
+  }
+
+  .monaco-editor .cursors-layer > .cursor {
+    background-color: hsl(var(--primary)) !important;
+    border-color: hsl(var(--primary)) !important;
+  }
+
+  /* React Flow (@xyflow/react v12) theming. */
+  .react-flow {
+    --xy-background-color: hsl(var(--background));
+    --xy-edge-stroke-default: hsl(var(--muted-foreground) / 0.55);
+    --xy-edge-stroke-selected-default: hsl(var(--primary));
+    --xy-connectionline-stroke-default: hsl(var(--primary));
+    --xy-attribution-background-color-default: transparent;
+    --xy-node-border-default: 1px solid hsl(var(--border));
+    --xy-node-background-color-default: hsl(var(--card));
+    --xy-node-color-default: hsl(var(--card-foreground));
+    --xy-handle-background-color-default: hsl(var(--primary));
+    --xy-handle-border-color-default: hsl(var(--background));
+    --xy-controls-button-background-color-default: hsl(var(--card));
+    --xy-controls-button-background-color-hover-default: hsl(var(--accent));
+    --xy-controls-button-color-default: hsl(var(--card-foreground));
+    --xy-controls-button-border-color-default: hsl(var(--border));
+    --xy-minimap-background-color-default: hsl(var(--card));
+    --xy-minimap-mask-background-color-default: hsl(var(--background) / 0.72);
+  }
+
+  .react-flow__attribution {
+    color: hsl(var(--muted-foreground) / 0.6);
+    font-size: 10px;
+  }
+}
+
+@layer utilities {
+  /* Skeleton / streaming shimmer built on the tailwind `shimmer` animation. */
+  .shimmer {
+    @apply animate-shimmer bg-shimmer-gradient bg-shimmer;
+  }
+
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Diff line helpers used by the PR file viewer. */
+  .diff-line-added {
+    @apply bg-added-muted text-added-foreground;
+  }
+
+  .diff-line-removed {
+    @apply bg-removed-muted text-removed-foreground;
+  }
+
+  .text-balance {
+    text-wrap: balance;
+  }
+}

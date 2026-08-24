@@ -1,0 +1,88 @@
+# EditorConfig — https://editorconfig.org
+# Keeps formatting identical across editors for the whole CodeLens AI monorepo.
+# Values here mirror the tool configuration (ruff line-length 100, Prettier 100).
+
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 2
+insert_final_newline = true
+trim_trailing_whitespace = true
+max_line_length = 100
+
+# ------------------------------------------------------------------------------
+# Python — backend, analyzer, ml. Ruff formats at 4 spaces / 100 columns.
+# ------------------------------------------------------------------------------
+[*.{py,pyi}]
+indent_size = 4
+
+[*.{cfg,ini,toml}]
+indent_size = 4
+
+# Alembic migration templates keep Python conventions.
+[*.mako]
+indent_size = 4
+
+# ------------------------------------------------------------------------------
+# Frontend — TypeScript, React, styles, config.
+# ------------------------------------------------------------------------------
+[*.{ts,tsx,js,jsx,mjs,cjs,json,jsonc,css,scss,html,svg}]
+indent_size = 2
+
+# package.json / lockfiles are written by npm, which always uses 2 spaces.
+[{package.json,package-lock.json,tsconfig*.json}]
+indent_size = 2
+
+# ------------------------------------------------------------------------------
+# Infrastructure & CI
+# ------------------------------------------------------------------------------
+[*.{yml,yaml}]
+indent_size = 2
+
+[*.{tf,tfvars}]
+indent_size = 2
+
+[Dockerfile*]
+indent_size = 2
+
+[*.conf]
+indent_size = 4
+
+# ------------------------------------------------------------------------------
+# Makefiles require literal tabs for recipe lines.
+# ------------------------------------------------------------------------------
+[{Makefile,makefile,*.mk}]
+indent_style = tab
+indent_size = 4
+max_line_length = off
+
+# ------------------------------------------------------------------------------
+# Shell scripts and dotfiles
+# ------------------------------------------------------------------------------
+[*.{sh,bash}]
+indent_size = 2
+
+[.env*]
+indent_style = space
+insert_final_newline = true
+max_line_length = off
+
+[.{gitignore,dockerignore,gitattributes}]
+max_line_length = off
+
+# ------------------------------------------------------------------------------
+# Markdown keeps trailing whitespace (two spaces = hard line break) and allows
+# long lines for tables and ASCII architecture diagrams.
+# ------------------------------------------------------------------------------
+[*.md]
+trim_trailing_whitespace = false
+max_line_length = off
+
+# Committed fixtures must stay byte-for-byte identical to what the parsers saw.
+[**/tests/fixtures/**]
+insert_final_newline = false
+trim_trailing_whitespace = false
+end_of_line = unset
