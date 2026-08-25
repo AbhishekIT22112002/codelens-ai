@@ -1,6 +1,6 @@
 # CodeLens AI — Build Status / Handoff
 
-**Last updated:** 2026-08-25 (session 2)
+**Last updated:** 2026-08-25 (session 2, paused mid-workflow-03)
 **Read this first** when resuming. Then read `build-contract.md` — it is the normative spec
 that every agent codes against.
 
@@ -24,7 +24,11 @@ not written yet. Four prepared workflow scripts are sitting in
 | `ml/codelens_ml` — full package | ✅ Done |
 | `frontend/` build scaffold (vite, tailwind, tsconfig, index.css, lib/*) | ✅ Done, `npm install` OK (484 pkgs) |
 | `analyzer/` engine | ✅ **Done** — 48 modules, 5 test modules, **205 passed / 6 skipped** |
-| `backend/app/repositories`, `services`, `api`, `workers` | ❌ Not started |
+| `backend/app/repositories` — 19 modules | ✅ Done, imports clean, ruff clean |
+| `backend/app/services` — github / risk / ai / ml | 🟡 Written, `github` unverified — see below |
+| `backend/app/services` — ai/rag, orchestrator | ❌ Not started |
+| `backend/app/workers` | ❌ Not started |
+| `backend/app/api` | ❌ Not started |
 | `backend/alembic` migrations | ❌ Not started |
 | `frontend/src` app code | ❌ Not started (7 scaffold files only) |
 | Backend tests, CI, terraform, README, seed script | ❌ Not started |
@@ -157,13 +161,45 @@ coverage debt rather than a correctness gap.
 Run these in order. Each script is self-contained and re-reads the contract.
 
 ```
-1. Finish the analyzer      02-analyzer-engine.js / 02b-analyzer-completion.js   DONE (1efc568)
-2. Backend services         docs/engineering/workflows/03-backend-services.js    (never run)
-3. API layer + alembic      docs/engineering/workflows/04-api-layer.js           (never run)
-4. Frontend                 docs/engineering/workflows/05-frontend.js            (never run)
-5. CI, terraform, README, backend/app/scripts/seed.py  — workflow not written yet
-6. Analyzer lint/format cleanup + verification & repair pass
+1. Analyzer                 DONE (1efc568, lint cleared in 1dae35d)
+2. Backend services         03-backend-services.js  PARTIAL — see "Resuming workflow 03"
+3. API layer + alembic      docs/engineering/workflows/04-api-layer.js   (never run)
+4. Frontend                 docs/engineering/workflows/05-frontend.js    (never run)
+5. CI, terraform, README    — workflow not written yet
+   (alembic + seed.py are inside 04, not here)
+6. Verification & repair pass
 ```
+
+## Resuming workflow 03
+
+The run was killed when the Claude Code process restarted, **not** by a failure. What is on
+disk is committed in `fd548f6` and verified: every package imports and `ruff check` is clean.
+
+Agent-by-agent state:
+
+| Agent | Result recorded? | Files on disk | Action on resume |
+|---|---|---|---|
+| `data-access` | yes | 19 repos | skip — done |
+| `risk-engine` | yes | `services/risk` + `services/ml` | skip — done |
+| `ai-providers` | yes | `services/ai` | skip — done |
+| `github-service` | **no** — killed mid-self-verification | `services/github`, 8 files | re-verify, do not rewrite blind |
+| `ai-rag` | never started | — | run |
+| `analysis-orchestrator` | never started | — | run |
+| `workers` | never started | — | run |
+
+**`resumeFromRunId` is same-session only, so it is useless from a new session.** Run ID
+`wf_4519cc16-d5d` only works if the process that launched it is still alive. From a fresh
+session, do NOT re-run `03-backend-services.js` as-is — it would rewrite the four finished
+areas. Instead trim it to:
+
+  * one agent that *verifies* `services/github` against contract sections 5-7 and fixes what
+    it finds (the files are complete-looking but never passed their own check), and
+  * the existing wave 2 — `aiRag`, `analysisSvc`, `workers` — unchanged.
+
+Keep the thunk form (`const x = () => agent(...)`) so `parallel()` stays a real barrier, and
+keep peak concurrency at 5 or below.
+
+
 
 Steps 2 and 3 are ordered that way because the API layer imports the services; step 4 is
 independent of both and could run at any point after the contract is fixed.
