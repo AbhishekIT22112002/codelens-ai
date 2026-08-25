@@ -103,6 +103,16 @@ ANNOTATION_DETAILS_LIMIT: Final[int] = 3000
 #: GitHub's cap on ``output.title``.
 CHECK_TITLE_LIMIT: Final[int] = 255
 
+#: GitHub's hard cap on ``annotations[].title``, enforced by :func:`_clamp` *after*
+#: sanitising rather than by the ``limit`` handed to
+#: :func:`~app.services.github.markdown.sanitize`. ``sanitize`` caps its *input*, then
+#: defuses ``@mention`` autolinking by inserting an empty HTML comment at each mention
+#: site — so a finding title packed with mentions comes back several times longer than the
+#: limit that was asked for. A title over 255 characters makes GitHub reject the whole
+#: check-run request with a 422, which would leave the run stuck in ``in_progress``, and
+#: finding titles come from an analysed repository and from an LLM.
+ANNOTATION_TITLE_HARD_LIMIT: Final[int] = 255
+
 
 class CheckRunPublisher:
     """Creates and completes the CodeLens check run for one pull request.
@@ -310,7 +320,10 @@ class CheckRunPublisher:
             title = f"Risk score: {int(round(score))}/100"
         else:
             title = "Analysis complete"
-        return sanitize(title, limit=CHECK_TITLE_LIMIT, allow_newlines=False)
+        return _clamp(
+            sanitize(title, limit=CHECK_TITLE_LIMIT, allow_newlines=False),
+            CHECK_TITLE_LIMIT,
+        )
 
     def annotations_for(self, findings: Sequence[Finding]) -> list[dict[str, Any]]:
         """Build the file annotations GitHub renders in the Files-changed tab.
@@ -355,6 +368,32 @@ class CheckRunPublisher:
 # ---------------------------------------------------------------------- helpers --
 
 
+def _clamp(text: str, limit: int) -> str:
+    """Hard-truncate rendered text to a field limit GitHub actually enforces.
+
+    Applied after :func:`~app.services.github.markdown.sanitize`, whose ``limit`` bounds
+    the *input* it keeps rather than the output it returns — see
+    :data:`ANNOTATION_TITLE_HARD_LIMIT`.
+
+    Args:
+        text: Already-sanitised text.
+        limit: Maximum characters GitHub will accept for the field.
+
+    Returns:
+        ``text`` unchanged when it fits, otherwise a truncated copy of exactly ``limit``
+        characters ending in ``…``. The cut is nudged backwards when it would land inside
+        an HTML comment, so the result never carries a dangling ``<!--``.
+
+    """
+    if len(text) <= limit:
+        return text
+    cut = text[: max(limit - 1, 0)]
+    last_open = cut.rfind("<!--")
+    if last_open > cut.rfind("-->"):
+        cut = cut[:last_open]
+    return cut.rstrip() + "…"
+
+
 def _annotation(finding: Finding) -> dict[str, Any] | None:
     """Render one finding as a GitHub annotation, or ``None`` when it cannot be."""
     path = _normalize_path(finding.file_path)
@@ -372,10 +411,13 @@ def _annotation(finding: Finding) -> dict[str, Any] | None:
         "start_line": line,
         "end_line": max(end_line, line) if end_line else line,
         "annotation_level": ANNOTATION_LEVELS[severity],
-        "title": sanitize(
-            f"{severity.value.upper()}: {finding.title}",
-            limit=ANNOTATION_TITLE_LIMIT,
-            allow_newlines=False,
+        "title": _clamp(
+            sanitize(
+                f"{severity.value.upper()}: {finding.title}",
+                limit=ANNOTATION_TITLE_LIMIT,
+                allow_newlines=False,
+            ),
+            ANNOTATION_TITLE_HARD_LIMIT,
         ),
         "message": message or "See the CodeLens summary comment for details.",
     }

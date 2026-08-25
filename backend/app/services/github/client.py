@@ -529,6 +529,13 @@ class GitHubClient:
             directory, or is too large for the contents API (GitHub refuses above 100 MB
             and returns JSON metadata above 1 MB).
 
+        Raises:
+            ExternalServiceError: On a request failure, and on a ``403`` that turns out to
+                be a rate limit rather than a refusal. ``allow_status`` returns before the
+                retry loop's rate-limit handling, so that one case has to be re-checked
+                here: reporting a throttled file as absent would silently narrow an
+                analysis instead of retrying it.
+
         """
         url = f"/repos/{_seg(owner)}/{_seg(name)}/contents/{_path(path)}"
         response = self.request(
@@ -541,6 +548,8 @@ class GitHubClient:
         if response.status_code == 404:
             return None
         if response.status_code == 403:
+            if _is_rate_limited(response):
+                raise self._status_error("GET", url, response)
             logger.warning(
                 "github_file_content_forbidden",
                 repository=f"{owner}/{name}",

@@ -18,11 +18,23 @@ Provider layer (this brief)
     ``prompts.py``       Every prompt string, and the deterministic evidence renderer.
 
 Pipeline layer (sibling modules)
-    ``chunking.py``, ``retrieval.py``, ``context.py``, ``findings.py``, ``summary.py``,
-    ``filter.py``, ``assistant.py``.
+    ``chunking.py``      Symbol-aware chunks for a version, embedded and upserted.
+    ``retrieval.py``     :class:`~app.services.ai.retrieval.HybridRetriever` — symbol
+                         search, vector search and graph expansion, fused by reciprocal
+                         rank.
+    ``context.py``       :class:`~app.services.ai.context.ContextBuilder`, where the
+                         token budget decides what the model gets to see.
+    ``findings.py``      The structured-findings call, and the validation that drops
+                         everything the evidence does not support.
+    ``summary.py``       The pull-request summary, with a deterministic fallback that
+                         cannot fail.
+    ``filter.py``        :class:`~app.services.ai.filter.FindingFilter` — ADR-0009's
+                         publishing gate.
+    ``assistant.py``     The repository Q&A entry point.
 
-Only the provider layer is re-exported here. Import pipeline modules from their own
-module so that importing this package never constructs a client or loads a model.
+Both layers are re-exported here, and importing this package still constructs nothing:
+every provider, client and model is built lazily by its factory on first use, so
+``import app.services.ai`` opens no socket and loads no weights.
 
 With no credentials at all (``LLM_PROVIDER=mock``, ``EMBEDDING_PROVIDER=hash``, no
 Qdrant) every name below still works: the mock derives findings from the evidence
@@ -32,6 +44,17 @@ returns an empty list so retrieval falls back to symbol search (build-contract �
 
 from __future__ import annotations
 
+from app.services.ai.assistant import answer_question, retrieval_only_answer
+from app.services.ai.chunking import (
+    ChunkIndexResult,
+    SourceLookup,
+    build_source_lookup,
+    chunk_version,
+    chunks_for_version,
+    index_version_chunks,
+    parsed_files_from_db,
+)
+from app.services.ai.context import ContextBuilder, PromptContext, truncate_middle
 from app.services.ai.embeddings import (
     Embedder,
     GeminiEmbedder,
@@ -41,6 +64,18 @@ from app.services.ai.embeddings import (
     SentenceTransformerEmbedder,
     get_embedder,
     tokenize_code,
+)
+from app.services.ai.filter import (
+    FilterResult,
+    FindingFilter,
+    canonical_dedupe_key,
+    filter_to_changed_lines,
+    merge_rule_and_llm_findings,
+)
+from app.services.ai.findings import (
+    generate_findings,
+    generate_suggested_tests,
+    llm_findings_to_create,
 )
 from app.services.ai.llm import (
     AnthropicProvider,
@@ -65,6 +100,14 @@ from app.services.ai.prompts import (
     build_test_suggestion_prompt,
     render_evidence_block,
 )
+from app.services.ai.retrieval import (
+    HybridRetriever,
+    QueryKind,
+    RetrievedChunk,
+    classify_query,
+    extract_identifiers,
+)
+from app.services.ai.summary import deterministic_pr_summary, generate_pr_summary
 from app.services.ai.vector_store import QdrantStore, VectorHit, get_vector_store
 
 __all__ = [
@@ -73,10 +116,15 @@ __all__ = [
     "SYSTEM_PR_REVIEWER",
     "SYSTEM_SUMMARISER",
     "AnthropicProvider",
+    "ChunkIndexResult",
+    "ContextBuilder",
     "Embedder",
+    "FilterResult",
+    "FindingFilter",
     "GeminiEmbedder",
     "GeminiProvider",
     "HashingEmbedder",
+    "HybridRetriever",
     "LLMMessage",
     "LLMProvider",
     "LLMResponse",
@@ -85,17 +133,39 @@ __all__ = [
     "OllamaProvider",
     "OpenAIEmbedder",
     "OpenAIProvider",
+    "PromptContext",
     "QdrantStore",
+    "QueryKind",
+    "RetrievedChunk",
     "SentenceTransformerEmbedder",
+    "SourceLookup",
     "VectorHit",
+    "answer_question",
     "build_findings_prompt",
     "build_qa_prompt",
+    "build_source_lookup",
     "build_summary_prompt",
     "build_test_suggestion_prompt",
+    "canonical_dedupe_key",
+    "chunk_version",
+    "chunks_for_version",
+    "classify_query",
     "complete_json",
+    "deterministic_pr_summary",
+    "extract_identifiers",
+    "filter_to_changed_lines",
+    "generate_findings",
+    "generate_pr_summary",
+    "generate_suggested_tests",
     "get_embedder",
     "get_llm_provider",
     "get_vector_store",
+    "index_version_chunks",
+    "llm_findings_to_create",
+    "merge_rule_and_llm_findings",
+    "parsed_files_from_db",
     "render_evidence_block",
+    "retrieval_only_answer",
     "tokenize_code",
+    "truncate_middle",
 ]
