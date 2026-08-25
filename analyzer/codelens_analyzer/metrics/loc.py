@@ -492,7 +492,7 @@ def count_loc(source: str, language: str) -> LocCounts:
 
     A triple-quoted Python string counts as a comment only when it stands alone: it must
     begin a line, sit outside any bracket, and not continue the previous line's
-    expression. ``text = """value"""`` is therefore code.
+    expression. ``text = \"\"\"value\"\"\"`` is therefore code.
 
     Args:
         source: Full decoded file text (``str``, not bytes).
