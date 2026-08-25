@@ -26,10 +26,18 @@ Frontend source: ${SRC}   (path alias \`@/\` -> \`src/\`)
 BEFORE WRITING ANY CODE you MUST read:
   1. ${ROOT}/docs/engineering/build-contract.md  — sections 5 (API routes), 6 (response
      shapes) and 12 (frontend layout). NORMATIVE.
-  2. ${ROOT}/backend/app/schemas/*.py — the REAL API response models. Your TypeScript types
-     must mirror these field-for-field, in **snake_case**. Do NOT camelCase API fields.
-  3. ${ROOT}/backend/app/models/enums.py — the exact enum string VALUES.
-  4. These already exist — read them and use them, do not duplicate:
+  2. ${ROOT}/docs/openapi.json — **the generated OpenAPI document from the running API.**
+     The backend is now BUILT and green (463 tests, 93 routes, 39 documented paths, 73
+     component schemas). This file is machine-generated from the real FastAPI app, so it is
+     the most authoritative description of the wire format that exists — more so than the
+     contract or docs/api.md, both of which are prose. Read the component schema for every
+     response you consume and mirror its properties **field-for-field, in snake_case**. Do
+     NOT camelCase API fields. \`required\` in the schema tells you what is non-optional;
+     everything else must be typed optional in TypeScript.
+  3. ${ROOT}/backend/app/schemas/*.py — the Pydantic models behind that document, when you
+     need the docstring explaining what a field MEANS rather than its type.
+  4. ${ROOT}/backend/app/models/enums.py — the exact enum string VALUES.
+  5. These already exist — read them and use them, do not duplicate:
        ${SRC}/index.css            (CSS variables: background, foreground, card, popover,
                                     primary, secondary, muted, accent, destructive, border,
                                     input, ring, chart-1..5, risk-*, severity-*, added, removed)

@@ -1,6 +1,6 @@
 # CodeLens AI — Build Status / Handoff
 
-**Last updated:** 2026-08-25 (session 3 — backend complete, API layer running)
+**Last updated:** 2026-08-25 (session 3 — backend done, frontend running)
 **Read this first** when resuming. Then read `build-contract.md` — it is the normative spec
 that every agent codes against.
 
@@ -28,10 +28,12 @@ not written yet. Four prepared workflow scripts are sitting in
 | `backend/app/services` — github 43 / risk 43 / ai 57 / analysis 57 / ml 4 | ✅ Done |
 | `backend/app/workers` — 13 exports, 6 Celery tasks | ✅ Done |
 | **Whole backend: ruff clean, 111 files formatted, all packages import** | ✅ Verified |
-| `backend/app/api` + `main.py` + alembic + seed + backend tests | 🔄 Workflow 04 running |
+| `backend/app/api` — 12 route modules, 42 endpoints | ✅ Done |
+| `backend/app/main.py`, alembic, `app/scripts/seed.py` | ✅ Done |
+| Backend tests — 15 modules | ✅ **463 passed**, mypy clean over 130 files |
 | `backend/alembic` migrations | ❌ Not started |
-| `frontend/src` app code | ❌ Not started (7 scaffold files only) |
-| Backend tests, CI, terraform, README, seed script | ❌ Not started |
+| `frontend/src` app code | 🔄 Workflow 05 running (11 agents, waves of 3/2/3/3) |
+| CI, terraform, README | ❌ Not started — no workflow written yet |
 | Analyzer lint/format debt | ⚠️ 39 `ruff check` errors, 20 files unformatted — see below |
 
 ---
@@ -206,6 +208,52 @@ Worth recording because both were silent failures that tests would not have surf
 **Stale numbers, now corrected:** `app.models` exports **50** (not 46) and `app.schemas`
 **76** (not 73). The older figures were in both handoffs and in the workflow preambles, and
 had drifted. Re-measure rather than quoting these.
+
+## API layer — complete and verified
+
+Workflow 04: 13 agents, 0 errors, ~2h28m. Verified independently, not taken from the
+agent's report:
+
+| Gate | Result |
+|---|---|
+| `pytest` (backend) | **463 passed**, 0 failed, 0 skipped |
+| `ruff check` / `format` | clean over 145 files |
+| `mypy app` | clean over 130 files |
+| Routes | 93 entries; 40 paths each under `/api/v1` and `/api` |
+| Root paths | `/health`, `/health/ready`, `/metrics`, `/docs`, `/redoc`, `/openapi.json` |
+| OpenAPI | 39 paths, 73 component schemas, 0 duplicate operationIds |
+| Analyzer suite | unregressed — 205 passed, 6 skipped |
+
+### The defect worth remembering
+
+`GET /repositories/{id}/symbols` returned **500 against real seeded data**. The analyzer
+emits `ParsedSymbol.parameters` as `list[str]` — each parameter's source text, e.g.
+`"voyage_id: UUID"` — and `SymbolRead.parameters` matches. But `seed.py` and
+`tests/factories.py` both wrote `[{"name": ..., "type": ...}]` dicts, so
+`SymbolRead.model_validate` raised mid-serialisation and the whole page failed.
+
+**Why 462 tests missed it:** every symbol test passed `parameters=` explicitly and none
+exercised the factory default. The generic lesson is that a fixture default which no test
+asserts against is not covered — it is just a second, unverified source of truth. There is
+now a regression test that deliberately takes the default, and `SymbolSpec.parameters` is
+typed `tuple[str, ...]` so mypy guards it.
+
+### Known, deliberate rough edges
+
+- **`codelens_analyzer` is not installed into `.venv`.** `tests/conftest.py` puts it on
+  `sys.path` itself so pytest needs no setup, and the Docker image pip-installs it, but any
+  direct `python` / `uvicorn` / `alembic` run from `backend/` needs
+  `PYTHONPATH=<root>/analyzer` or `/health/ready` reports the analyzer component
+  unavailable and answers 503. `pip install -e analyzer` would remove the footgun.
+- **Keyword search fallback matches single terms only.** With `QDRANT_URL` unset,
+  semantic search correctly degrades to `mode: "keyword"` per contract section 15, but a
+  multi-word phrase returns 0 hits because the query is not split into terms. Honest
+  degradation, not a bug — worth improving.
+
+`docs/openapi.json` is generated from the running app and committed, so the frontend agents
+type against the real wire format rather than prose.
+
+---
 
 ## Notes carried forward from completed agents
 
