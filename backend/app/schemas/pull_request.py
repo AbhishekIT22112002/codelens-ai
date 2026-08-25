@@ -11,11 +11,18 @@ from app.models.enums import AnalysisStatus, ChangeType, PullRequestStatus, Risk
 from app.schemas.analysis import PRAnalysisRead
 from app.schemas.finding import FindingRead
 
-__all__ = ["ChangedFileRead", "PullRequestDetail", "PullRequestRead"]
+__all__ = ["ChangedFileRead", "PullRequestBase", "PullRequestDetail", "PullRequestRead"]
 
 
-class PullRequestRead(BaseModel):
-    """A pull request tracked by CodeLens.
+class PullRequestBase(BaseModel):
+    """Every field of a pull request except ``changed_files``.
+
+    ``changed_files`` is the one field whose *type* differs between the list and detail
+    responses: the ``pull_requests`` table stores a count, and the detail response widens
+    it to the list of touched files. Declaring it in each concrete model rather than
+    overriding it in a subclass keeps both models honestly typed — a subclass that
+    redefines an inherited field with an incompatible type is a Liskov violation that
+    Pydantic permits and mypy, correctly, does not.
 
     ``risk_score``, ``risk_level``, ``findings_count`` and ``analysis_status`` are
     denormalised from the newest ``pr_analyses`` row so list views can render the risk
@@ -40,7 +47,6 @@ class PullRequestRead(BaseModel):
     is_draft: bool = False
     additions: int = 0
     deletions: int = 0
-    changed_files: int = 0
     html_url: str
     opened_at: datetime | None = None
     closed_at: datetime | None = None
@@ -51,6 +57,16 @@ class PullRequestRead(BaseModel):
     risk_level: RiskLevel | None = None
     analysis_status: AnalysisStatus | None = None
     findings_count: int = 0
+
+
+class PullRequestRead(PullRequestBase):
+    """A pull request tracked by CodeLens, as it appears in a list view.
+
+    ``changed_files`` is the integer column on ``pull_requests`` — the number of files the
+    diff touches. The detail response replaces it with the files themselves.
+    """
+
+    changed_files: int = 0
 
 
 class ChangedFileRead(BaseModel):
@@ -70,13 +86,13 @@ class ChangedFileRead(BaseModel):
     )
 
 
-class PullRequestDetail(PullRequestRead):
+class PullRequestDetail(PullRequestBase):
     """``GET /pull-requests/{id}`` — a pull request with its analysis payload.
 
-    Note that ``changed_files`` is widened here from the integer column on
-    ``pull_requests`` to the list of touched files. Build instances with
-    :meth:`from_pull_request` rather than ``model_validate`` so the ORM's integer value is
-    not fed into the list field.
+    Carries every field of :class:`PullRequestRead` except ``changed_files``, which is
+    widened here from the integer column on ``pull_requests`` to the list of touched
+    files. Build instances with :meth:`from_pull_request` rather than ``model_validate``
+    so the ORM's integer value is never fed into the list field.
     """
 
     latest_analysis: PRAnalysisRead | None = None
@@ -104,8 +120,7 @@ class PullRequestDetail(PullRequestRead):
         Returns:
             A fully populated :class:`PullRequestDetail`.
         """
-        base = PullRequestRead.model_validate(pull_request).model_dump()
-        base.pop("changed_files", None)
+        base = PullRequestBase.model_validate(pull_request).model_dump()
         return cls(
             **base,
             latest_analysis=latest_analysis,

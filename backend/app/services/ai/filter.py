@@ -236,15 +236,15 @@ def merge_rule_and_llm_findings(
     adopted = 0
     for finding in llm_findings:
         stamped = _with_key(finding)
-        position = by_key.get(stamped.dedupe_key)
-        if position is None:
-            position = by_place.get(_place(stamped))
-        if position is None:
+        existing = by_key.get(stamped.dedupe_key)
+        if existing is None:
+            existing = by_place.get(_place(stamped))
+        if existing is None:
             merged.append(stamped)
             by_key.setdefault(stamped.dedupe_key, len(merged) - 1)
             by_place.setdefault(_place(stamped), len(merged) - 1)
             continue
-        merged[position] = _absorb(merged[position], stamped)
+        merged[existing] = _absorb(merged[existing], stamped)
         adopted += 1
 
     logger.info(

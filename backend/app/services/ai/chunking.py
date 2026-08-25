@@ -190,8 +190,13 @@ class SourceLookup:
             return self._skip(relative)
         return data.decode("utf-8", "replace")
 
-    def _skip(self, relative: str) -> None:
-        """Record a skipped path and return ``None``."""
+    def _skip(self, relative: str) -> str | None:
+        """Record a skipped path and return what :meth:`__call__` must hand back.
+
+        Typed as ``str | None`` — the return type of :meth:`__call__` — rather than
+        ``None``, so the call sites can stay in the terse ``return self._skip(path)``
+        form. The value is always ``None``; there is no source text for a skipped file.
+        """
         self.skipped.append(relative)
         return None
 

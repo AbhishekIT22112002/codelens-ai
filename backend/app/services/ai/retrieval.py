@@ -787,10 +787,10 @@ class HybridRetriever:
             file_path = ""
             if NODE_ID_SEPARATOR in name:
                 file_path, _, name = name.partition(NODE_ID_SEPARATOR)
-            symbol = self._match_seed(version, name.strip(), file_path.strip())
-            if symbol is not None and symbol.id not in seen:
-                seen.add(symbol.id)
-                rows.append(symbol)
+            matched = self._match_seed(version, name.strip(), file_path.strip())
+            if matched is not None and matched.id not in seen:
+                seen.add(matched.id)
+                rows.append(matched)
         return rows
 
     def _match_seed(
