@@ -1,6 +1,6 @@
 # CodeLens AI — Build Status / Handoff
 
-**Last updated:** 2026-08-25 (session 2, paused mid-workflow-03)
+**Last updated:** 2026-08-25 (session 3 — backend complete, API layer running)
 **Read this first** when resuming. Then read `build-contract.md` — it is the normative spec
 that every agent codes against.
 
@@ -24,11 +24,11 @@ not written yet. Four prepared workflow scripts are sitting in
 | `ml/codelens_ml` — full package | ✅ Done |
 | `frontend/` build scaffold (vite, tailwind, tsconfig, index.css, lib/*) | ✅ Done, `npm install` OK (484 pkgs) |
 | `analyzer/` engine | ✅ **Done** — 48 modules, 5 test modules, **205 passed / 6 skipped** |
-| `backend/app/repositories` — 19 modules | ✅ Done, imports clean, ruff clean |
-| `backend/app/services` — github / risk / ai / ml | 🟡 Written, `github` unverified — see below |
-| `backend/app/services` — ai/rag, orchestrator | ❌ Not started |
-| `backend/app/workers` | ❌ Not started |
-| `backend/app/api` | ❌ Not started |
+| `backend/app/repositories` — 19 modules, 42 exports | ✅ Done |
+| `backend/app/services` — github 43 / risk 43 / ai 57 / analysis 57 / ml 4 | ✅ Done |
+| `backend/app/workers` — 13 exports, 6 Celery tasks | ✅ Done |
+| **Whole backend: ruff clean, 111 files formatted, all packages import** | ✅ Verified |
+| `backend/app/api` + `main.py` + alembic + seed + backend tests | 🔄 Workflow 04 running |
 | `backend/alembic` migrations | ❌ Not started |
 | `frontend/src` app code | ❌ Not started (7 scaffold files only) |
 | Backend tests, CI, terraform, README, seed script | ❌ Not started |
@@ -170,54 +170,42 @@ Run these in order. Each script is self-contained and re-reads the contract.
 6. Verification & repair pass
 ```
 
-## Resuming workflow 03
+## Backend — complete and verified
 
-The run was killed when the Claude Code process restarted, **not** by a failure. What is on
-disk is committed in `fd548f6` and verified: every package imports and `ruff check` is clean.
+Workflow 03 was killed by a process restart; `03b-backend-completion.js` (commit `27f640b`)
+finished the remainder and is the template for any future trim: verify what a killed agent
+left behind, then run only what never started.
 
-Agent-by-agent state:
+Verified independently, not taken from agent reports:
 
-| Agent | Result recorded? | Files on disk | Action on resume |
-|---|---|---|---|
-| `data-access` | yes | 19 repos | skip — done |
-| `risk-engine` | yes | `services/risk` + `services/ml` | skip — done |
-| `ai-providers` | yes | `services/ai` | skip — done |
-| `github-service` | **no** — killed mid-self-verification | `services/github`, 8 files | re-verify, do not rewrite blind |
-| `ai-rag` | never started | — | run |
-| `analysis-orchestrator` | never started | — | run |
-| `workers` | never started | — | run |
+- Every package imports with `PYTHONPATH=<root>/analyzer` set — 42 / 43 / 43 / 57 / 57 / 4 / 13
+  exports for repositories, github, risk, ai, analysis, ml, workers.
+- All six Celery tasks register on a **cold** loader boot (`import_default_modules()` with
+  `app.workers` not pre-imported) with `acks_late`, `max_retries=3` and the contract's
+  timeouts. Both beat entries resolve.
+- `ruff check backend/app` passes and all 111 files are formatted. This included clearing
+  two violations in `app/models` that predated the services work.
 
-**`resumeFromRunId` is same-session only, so it is useless from a new session.** Run ID
-`wf_4519cc16-d5d` only works if the process that launched it is still alive. From a fresh
-session, do NOT re-run `03-backend-services.js` as-is — it would rewrite the four finished
-areas. Instead trim it to:
+### Two real bugs the GitHub verification pass caught
 
-  * one agent that *verifies* `services/github` against contract sections 5-7 and fixes what
-    it finds (the files are complete-looking but never passed their own check), and
-  * the existing wave 2 — `aiRag`, `analysisSvc`, `workers` — unchanged.
+Worth recording because both were silent failures that tests would not have surfaced:
 
-Keep the thunk form (`const x = () => agent(...)`) so `parallel()` stays a real barrier, and
-keep peak concurrency at 5 or below.
+1. **`checks.py` — check-run annotation title could exceed GitHub's 255-char cap**, 422-ing
+   the whole request and stranding the run in `in_progress`. `markdown.sanitize(text, limit)`
+   caps the *input* it keeps, then defuses `@mention` autolinking by inserting an HTML
+   comment at each mention site — so the output can be far longer than the limit requested.
+   Reproduced: a 239-char title of `"@a @a @a …"` rendered to **662 characters**. Now
+   hard-clamped after sanitising. Finding titles come from analysed repositories and from an
+   LLM, so this input is attacker-influenced.
+2. **`client.py` — a rate-limited 403 was reported as "file does not exist".**
+   `get_file_content` passes `allow_status=(403, 404)`, and `request()` returns an allowed
+   status *before* its rate-limit branch, so a throttled 403 never retried. Under throttling
+   the analysis silently narrowed. A rate-limited 403 now raises; a genuine refusal still
+   returns `None`.
 
-
-
-Steps 2 and 3 are ordered that way because the API layer imports the services; step 4 is
-independent of both and could run at any point after the contract is fixed.
-
-Invoke with `Workflow({scriptPath: "<abs path to the .js>"})`.
-
-**Step 1 is done — do not re-run `02-analyzer-engine.js`.** It would overwrite finished
-work. It is kept only for reference, and still carries the eager-agent bug described below.
-
-**The eager-agent bug, for any script you write next:** `const x = agent(...)` **starts the
-agent immediately**, so a later `parallel([x, y, z])` is not a barrier and every agent runs
-at once. Write `const x = () => agent(...)` and pass the thunks. Scripts 03, 04 and 05 are
-already correct; `02-analyzer-engine.js` is not.
-
-**Agent concurrency: maximum 5** (user instruction). Scripts 03 and 05 are already shaped as
-waves of 3/2/3/3.
-
----
+**Stale numbers, now corrected:** `app.models` exports **50** (not 46) and `app.schemas`
+**76** (not 73). The older figures were in both handoffs and in the workflow preambles, and
+had drifted. Re-measure rather than quoting these.
 
 ## Notes carried forward from completed agents
 

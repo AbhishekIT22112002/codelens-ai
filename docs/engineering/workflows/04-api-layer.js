@@ -30,15 +30,35 @@ BEFORE WRITING ANY CODE you MUST read:
      4 (core), 6 (schemas), 7 (repositories), 8 (services) and 15 (graceful degradation)
      are binding too.
   2. ${ROOT}/docs/api.md — the API reference the frontend is written against.
-  3. ${APP}/schemas/__init__.py and the schema modules you return — **73 schemas already
+  3. ${APP}/schemas/__init__.py and the schema modules you return — **76 schemas already
      exist. Use them. Never invent a response model that is already defined.**
   4. ${APP}/core/ — config, db, deps, security, errors, logging, metrics, pagination,
      rate_limit, celery_app, telemetry. All written. Read them.
   5. ${APP}/repositories/ and ${APP}/services/ — the data-access and service layers.
+     **Both are COMPLETE and verified as of this run.** Export counts, so you can tell at
+     a glance whether you are importing the right thing:
+       app.repositories        42   19 repo classes over a generic BaseRepo
+       app.services.github     43   App auth, REST client, webhooks, checks, review
+       app.services.risk       43   scoring engine, rules, weights
+       app.services.ai         57   providers + RAG pipeline + finding filter + assistant
+       app.services.analysis   57   ingestion, indexer, diff, impact, signals, orchestrator
+       app.services.ml          4   model predictor
+       app.workers             13   six Celery tasks, locking, idempotency, maintenance
      **Read the real signatures of every function you call.** Where this brief and the
      real code disagree, THE REAL CODE WINS — follow it and note the discrepancy in your
      report.
-  6. ${APP}/models/ — 19 tables, verified against live PostgreSQL.
+  6. ${APP}/models/ — 19 tables, 50 exports, verified against live PostgreSQL.
+
+THE TWO ENTRY POINTS YOUR ROUTES ENQUEUE (do not reimplement them):
+  app.services.analysis.orchestrator.run_repository_index(db, job)
+  app.services.analysis.orchestrator.run_pull_request_analysis(db, job)
+Routes never call these directly — they create a job through
+\`app.workers.idempotency.get_or_create_job\`, commit, then dispatch the matching Celery
+task from \`app.workers.tasks\`. Read both modules before writing an enqueue path.
+
+IMPORTING THE ANALYZER: \`codelens_analyzer\` is a sibling package, not installed into the
+backend. When you verify by running Python from \`${ROOT}/backend\`, set
+\`PYTHONPATH=${ROOT}/analyzer\` or the import fails.
 
 HARD RULES
 - Write ONLY the files assigned to you. Sibling agents are writing other route modules
