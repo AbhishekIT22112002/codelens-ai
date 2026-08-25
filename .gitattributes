@@ -1,0 +1,41 @@
+# Line endings: LF everywhere in the working tree, not just in the index.
+#
+# Git for Windows ships `core.autocrlf=true` in its *system* config, so a fresh checkout
+# on Windows rewrites every text file to CRLF even though this repository stores LF. That
+# quietly breaks three things here:
+#
+#   * ruff is configured with `line-ending = "lf"`, so it wants to rewrite every file it
+#     is pointed at, turning a one-line edit into a whole-file diff;
+#   * everything ships in Linux containers, where a stray CR in a shell script or an
+#     entrypoint is a runtime error, not a cosmetic issue;
+#   * the Claude Code workflow approval dialog refuses a script containing carriage
+#     returns, which is how `docs/engineering/workflows/*.js` first failed to launch.
+#
+# `eol=lf` pins the checkout, so the working tree matches the index on every platform and
+# no one has to remember to set `core.autocrlf=false` by hand.
+
+* text=auto eol=lf
+
+# Windows-only helpers genuinely need CRLF.
+*.bat  text eol=crlf
+*.cmd  text eol=crlf
+*.ps1  text eol=crlf
+
+# Binary — never convert, never diff as text.
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.ico   binary
+*.webp  binary
+*.woff  binary
+*.woff2 binary
+*.ttf   binary
+*.pdf   binary
+*.docx  binary
+*.xlsx  binary
+*.zip   binary
+*.gz    binary
+
+# Generated lockfiles: keep them out of diffs and out of language stats.
+package-lock.json  -diff linguist-generated
