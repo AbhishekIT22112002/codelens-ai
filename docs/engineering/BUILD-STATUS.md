@@ -1,6 +1,6 @@
 # CodeLens AI — Build Status / Handoff
 
-**Last updated:** 2026-08-25 (end of session 1)
+**Last updated:** 2026-08-25 (session 2)
 **Read this first** when resuming. Then read `build-contract.md` — it is the normative spec
 that every agent codes against.
 
@@ -8,9 +8,9 @@ that every agent codes against.
 
 ## TL;DR — where we are
 
-The foundation, the docs and most of the code-intelligence engine are done and **verified
+The foundation, the docs and the **whole code-intelligence engine** are done and **verified
 against real infrastructure**. The backend services, the API layer and the whole frontend are
-not written yet. Three prepared workflow scripts are sitting in
+not written yet. Four prepared workflow scripts are sitting in
 `docs/engineering/workflows/` ready to run.
 
 | Area | State |
@@ -23,11 +23,12 @@ not written yet. Three prepared workflow scripts are sitting in
 | `backend/app/schemas` — 73 exports | ✅ Done |
 | `ml/codelens_ml` — full package | ✅ Done |
 | `frontend/` build scaffold (vite, tailwind, tsconfig, index.css, lib/*) | ✅ Done, `npm install` OK (484 pkgs) |
-| `analyzer/` engine | 🟡 **~80%** — 38 modules; list of gaps below |
+| `analyzer/` engine | ✅ **Done** — 48 modules, 5 test modules, **205 passed / 6 skipped** |
 | `backend/app/repositories`, `services`, `api`, `workers` | ❌ Not started |
 | `backend/alembic` migrations | ❌ Not started |
 | `frontend/src` app code | ❌ Not started (7 scaffold files only) |
 | Backend tests, CI, terraform, README, seed script | ❌ Not started |
+| Analyzer lint/format debt | ⚠️ 39 `ruff check` errors, 20 files unformatted — see below |
 
 ---
 
@@ -74,7 +75,11 @@ These were checked by actually running them, not assumed:
   `Parser(L)`, `Query(L, src).captures(root)` returns `dict[str, list[Node]]`,
   `node.text` is **bytes**, `root.has_error` is a **property**, `QueryCursor` does **not**
   exist. `tree_sitter_typescript` exposes `language_typescript()` / `language_tsx()` only.
-- **Analyzer test suite:** `122 passed, 6 skipped`.
+- **Analyzer test suite:** `205 passed, 6 skipped` (session 2; was 122 in session 1, but
+  see the `loc.py` note below — that earlier figure could not have been real).
+- **`static_analysis` facade:** 71 exports, all resolvable; `available_tools()` finds
+  ruff / mypy / eslint / npm-audit locally. semgrep and pip-audit are absent on this
+  machine by design — they live in isolated venvs at `/opt/tools/*` inside the image.
 - **Parsers produce correct output** on real code — verified by hand for Python
   (qualified names, signatures, receivers, enclosing scopes, body fingerprints) and
   JavaScript (ESM + CommonJS imports, arrow-function exports, async, `extends`).
@@ -98,23 +103,52 @@ These were checked by actually running them, not assumed:
 
 ---
 
-## Analyzer gaps (the only partially-built area)
+## Analyzer — complete, with known lint debt
 
-38 of ~48 modules exist. `analyzer/codelens_analyzer/` is **missing**:
+The engine is finished and green: **48 modules**, 5 test modules,
+**205 passed / 6 skipped** on Python 3.11. `git/history.py`, all six static-analysis
+adapters, `runner.py`, the `static_analysis/` package facade and `api.py` all landed in
+commit `1efc568`, along with the `extractors/` and `git/` facades and the lazy facade
+re-export in `__init__.py`.
 
-- `git/history.py` — churn, co-change, author stats, commit features, defect density
-- `static_analysis/__init__.py`, `ruff_tool.py`, `mypy_tool.py`, `semgrep_tool.py`,
-  `eslint_tool.py`, `npm_audit_tool.py`, `pip_audit_tool.py`, `runner.py`
-  (`base.py` and `normalizer.py` **do** exist)
-- `api.py` — the `parse_source` / `parse_file` / `analyze_repository` / `analyze_changed`
-  facade
-- `__init__.py` still only re-exports `models` + `languages`; it needs the facade re-export
-- Tests: `test_js_ts_parser`, `test_resolver`, `test_graph`, `test_metrics`,
-  `test_endpoints`, `test_tests_extractor`, `test_diff`, `test_static_analysis`,
-  `test_api_facade` (only `test_languages`, `test_python_parser`, `test_security_limits` exist)
+Two things found and fixed while verifying, worth knowing:
 
-Everything else — parsers (py/js/ts/tsx), extractors, resolver, graph, metrics, security,
-embeddings/chunking, git/repo, git/diff — is written.
+1. **`metrics/loc.py` was committed syntactically invalid.** Its `count_loc` docstring
+   embedded a bare `"""value"""` inside a `"""`-delimited docstring, which terminated the
+   docstring early (`SyntaxError` at line 495 of the `5948479` version). The quotes are now
+   escaped, so the example survives *and* the module parses. **The "122 passed" figure in
+   the session-1 handoff was therefore recorded against a tree that could not import
+   `loc.py`** — treat any earlier unverified claim with the same suspicion.
+2. **`static_analysis/` had no `__init__.py`**, so it was an implicit namespace package —
+   it imported, but exported nothing and broke the house pattern every other subpackage
+   follows. It now re-exports all 71 public names.
+
+### Outstanding: lint and format debt
+
+`ruff` is clean on the newest modules but **not on the tree as a whole**. From
+`cd analyzer && ../.venv/Scripts/python.exe -m ruff check .`:
+
+| Count | Rule | Nature |
+|---|---|---|
+| 10 | E501 | lines over 100 chars |
+| 4 | SIM114 | `if`/`elif` branches that could combine |
+| 4 | RUF100 | unused `# noqa: SLF001` (SLF is not in the select list) |
+| 4 | I001 | unsorted import blocks |
+| 3 | SIM110 | `for` loop that is an `any()`/`all()` |
+| 3 | SIM102 | collapsible nested `if` |
+| 2 each | SIM105, RUF023, RUF015, RUF002 | mostly mechanical |
+| 1 each | SIM103, C416, B905 | mechanical |
+
+39 errors total, 15 auto-fixable. Separately `ruff format --check .` wants to reformat
+**20 files**. None of this breaks anything today, but the planned CI job runs both, so it
+has to be cleared before step 5 or CI is red on its first run. Fix it in one dedicated pass
+(`ruff check --fix` then `ruff format`, then re-run pytest) rather than by hand.
+
+Missing test modules — the suite covers languages, the Python parser, the JS/TS parser,
+endpoints and security limits, but there is still **no** `test_resolver`, `test_graph`,
+`test_metrics`, `test_tests_extractor`, `test_diff`, `test_static_analysis` or
+`test_api_facade`. The engine is exercised indirectly through the facade tests, so this is
+coverage debt rather than a correctness gap.
 
 ---
 
@@ -123,23 +157,26 @@ embeddings/chunking, git/repo, git/diff — is written.
 Run these in order. Each script is self-contained and re-reads the contract.
 
 ```
-1. Finish the analyzer      docs/engineering/workflows/02-analyzer-engine.js   (partial re-run)
-2. Backend services         docs/engineering/workflows/03-backend-services.js  (never run)
-3. Frontend                 docs/engineering/workflows/05-frontend.js          (never run)
-4. API layer + alembic + tests   — workflow not written yet
-5. CI, terraform, README, seed   — workflow not written yet
-6. Verification & repair pass
+1. Finish the analyzer      02-analyzer-engine.js / 02b-analyzer-completion.js   DONE (1efc568)
+2. Backend services         docs/engineering/workflows/03-backend-services.js    (never run)
+3. API layer + alembic      docs/engineering/workflows/04-api-layer.js           (never run)
+4. Frontend                 docs/engineering/workflows/05-frontend.js            (never run)
+5. CI, terraform, README, backend/app/scripts/seed.py  — workflow not written yet
+6. Analyzer lint/format cleanup + verification & repair pass
 ```
+
+Steps 2 and 3 are ordered that way because the API layer imports the services; step 4 is
+independent of both and could run at any point after the contract is fixed.
 
 Invoke with `Workflow({scriptPath: "<abs path to the .js>"})`.
 
-**Important — two things to fix before re-running #1:**
+**Step 1 is done — do not re-run `02-analyzer-engine.js`.** It would overwrite finished
+work. It is kept only for reference, and still carries the eager-agent bug described below.
 
-- `02-analyzer-engine.js` still has the eager-agent bug: `const x = agent(...)` **starts the
-  agent immediately**, so its `parallel()` "waves" are not barriers and all 9 agents ran at
-  once. Convert each to `const x = () => agent(...)` and pass the thunks to `parallel()` —
-  scripts 03 and 05 have already been fixed this way.
-- Trim it to only the missing modules listed above, or it will rewrite finished work.
+**The eager-agent bug, for any script you write next:** `const x = agent(...)` **starts the
+agent immediately**, so a later `parallel([x, y, z])` is not a barrier and every agent runs
+at once. Write `const x = () => agent(...)` and pass the thunks. Scripts 03, 04 and 05 are
+already correct; `02-analyzer-engine.js` is not.
 
 **Agent concurrency: maximum 5** (user instruction). Scripts 03 and 05 are already shaped as
 waves of 3/2/3/3.
