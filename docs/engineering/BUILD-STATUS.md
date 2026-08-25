@@ -1,6 +1,6 @@
 # CodeLens AI — Build Status / Handoff
 
-**Last updated:** 2026-08-25 (session 3 — backend done, frontend running)
+**Last updated:** 2026-08-25 (session 3 — backend done, frontend part-built)
 **Read this first** when resuming. Then read `build-contract.md` — it is the normative spec
 that every agent codes against.
 
@@ -32,7 +32,9 @@ not written yet. Four prepared workflow scripts are sitting in
 | `backend/app/main.py`, alembic, `app/scripts/seed.py` | ✅ Done |
 | Backend tests — 15 modules | ✅ **463 passed**, mypy clean over 130 files |
 | `backend/alembic` migrations | ❌ Not started |
-| `frontend/src` app code | 🔄 Workflow 05 running (11 agents, waves of 3/2/3/3) |
+| `frontend/src` design system — 27 primitives | ✅ Done, typecheck + 15 tests green |
+| `frontend/src` API layer | 🟡 2 of 15 files — see "Resuming the frontend" |
+| `frontend/src` shell, routing, hooks, all features | ❌ Not started |
 | CI, terraform, README | ❌ Not started — no workflow written yet |
 | Analyzer lint/format debt | ⚠️ 39 `ruff check` errors, 20 files unformatted — see below |
 
@@ -252,6 +254,41 @@ typed `tuple[str, ...]` so mypy guards it.
 
 `docs/openapi.json` is generated from the running app and committed, so the frontend agents
 type against the real wire format rather than prose.
+
+---
+
+## Resuming the frontend
+
+`05-frontend.js` was **stopped deliberately** part-way through wave 1, not killed by a
+failure. Its three agents (`ui-primitives-1`, `ui-primitives-2`, `api-layer`) all started
+and **none recorded a result**, so nothing they wrote was ever self-verified by its author.
+I verified it instead — `tsc --noEmit` clean on both tsconfigs, vitest 15/15, eslint 0
+errors — and committed it as `1ae9142`.
+
+State of wave 1:
+
+| Agent | Assigned | Delivered | Verdict |
+|---|---|---|---|
+| `ui-primitives-1` | 14 components | all 14 | complete |
+| `ui-primitives-2` | 13 components | all 13 | complete |
+| `api-layer` | 15 files | **2** | `types/index.ts`, `api/endpoints.ts` only |
+
+A set-difference of assigned vs on-disk components came back empty both ways, so the two UI
+agents genuinely finished — they were only killed before their reporting step.
+
+**The 13 api-layer files still missing:** `client.ts`, `auth.ts`, `repositories.ts`,
+`analysis.ts`, `pullRequests.ts`, `graph.ts`, `search.ts`, `impact.ts`, `assistant.ts`,
+`github.ts`, `index.ts`, `app/query-client.ts`, `app/query-keys.ts`. The two that landed
+end cleanly and typecheck, so build on them rather than regenerating.
+
+**Do NOT re-run `05-frontend.js` as-is** — wave 1 would rewrite 29 finished files. Trim it
+the way `03b-backend-completion.js` was trimmed: drop `ui1`/`ui2`, cut `apiLayer` down to
+the 13 remaining files, then run waves 2 and 3 unchanged. Keep the thunk form so
+`parallel()` stays a real barrier, and peak concurrency at or below 5.
+
+One agent left a scratch `frontend/tsconfig.uicheck.json` behind (it typechecked its own 14
+files in isolation while siblings were still writing). Removed. Worth a glance for similar
+leftovers after any killed run — the cleanup step is the one that does not happen.
 
 ---
 
