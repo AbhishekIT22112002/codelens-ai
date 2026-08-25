@@ -486,9 +486,7 @@ def chunk_file(
 
     chunks: list[CodeChunk] = []
     for symbol in selected:
-        start, end = _symbol_region(
-            symbol, first_child_line.get(symbol.qualified_name), len(lines)
-        )
+        start, end = _symbol_region(symbol, first_child_line.get(symbol.qualified_name), len(lines))
         if end < start:
             continue
         region = lines[start - 1 : end]

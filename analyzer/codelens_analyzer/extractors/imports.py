@@ -90,8 +90,10 @@ _ALIAS_PREFIXES: tuple[str, ...] = ("@/", "~/", "#", "~", "@~")
 
 def _is_identifier(text: str) -> bool:
     """True when ``text`` is a plain identifier (no dots, slashes or punctuation)."""
-    return bool(text) and (text[0].isalpha() or text[0] in "_$") and all(
-        char.isalnum() or char in "_$" for char in text
+    return (
+        bool(text)
+        and (text[0].isalpha() or text[0] in "_$")
+        and all(char.isalnum() or char in "_$" for char in text)
     )
 
 
@@ -255,9 +257,7 @@ def expand_imports(parsed: ParsedFile) -> list[ImportSpec]:
                 continue
             if name == "*" and not alias:
                 alias = (statement.alias or "").strip() or None
-            specs.append(
-                ImportSpec(module=module, imported_name=name, alias=alias, **common)
-            )
+            specs.append(ImportSpec(module=module, imported_name=name, alias=alias, **common))
 
     return specs
 

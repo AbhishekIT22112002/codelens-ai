@@ -378,9 +378,9 @@ def test_detection_is_idempotent(read_bytes: Callable[[str], bytes]) -> None:
     first = detect_endpoints(parsed, raw)
     parsed.endpoints = list(first)
     second = detect_endpoints(parsed, raw)
-    assert [
-        (e.method, e.path, e.handler_qualified_name, e.framework, e.line) for e in second
-    ] == [(e.method, e.path, e.handler_qualified_name, e.framework, e.line) for e in first]
+    assert [(e.method, e.path, e.handler_qualified_name, e.framework, e.line) for e in second] == [
+        (e.method, e.path, e.handler_qualified_name, e.framework, e.line) for e in first
+    ]
 
 
 def test_results_are_sorted_by_path_then_method(read_bytes: Callable[[str], bytes]) -> None:

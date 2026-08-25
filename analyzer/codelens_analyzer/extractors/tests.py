@@ -220,7 +220,7 @@ def _non_test_directories(path: str) -> tuple[str, ...]:
 def _suffix_overlap(left: Sequence[str], right: Sequence[str]) -> int:
     """Length of the longest common suffix of two directory tuples."""
     count = 0
-    for a, b in zip(reversed(list(left)), reversed(list(right))):
+    for a, b in zip(reversed(list(left)), reversed(list(right)), strict=False):
         if a.lower() != b.lower():
             break
         count += 1
@@ -290,13 +290,12 @@ def detect_test_symbols(parsed: ParsedFile) -> list[ParsedSymbol]:
         if symbol is None:
             continue
         is_test_symbol = False
-        if in_test_file and symbol.symbol_type in _TEST_SYMBOL_TYPES:
-            is_test_symbol = True
-        elif symbol.qualified_name in testcase_classes:
-            is_test_symbol = True
-        elif (symbol.parent_qualified_name or "") in testcase_classes:
-            is_test_symbol = True
-        elif symbol.is_test:
+        if (
+            (in_test_file and symbol.symbol_type in _TEST_SYMBOL_TYPES)
+            or symbol.qualified_name in testcase_classes
+            or (symbol.parent_qualified_name or "") in testcase_classes
+            or symbol.is_test
+        ):
             is_test_symbol = True
 
         if is_test_symbol:
@@ -431,9 +430,7 @@ def _resolve_by_module(
     return best[1]
 
 
-def _lookup_external(
-    name: str, index_lookup: Callable[[str], list[str]] | None
-) -> str | None:
+def _lookup_external(name: str, index_lookup: Callable[[str], list[str]] | None) -> str | None:
     """Resolve a bare name through the caller-supplied repository index."""
     if index_lookup is None or not name:
         return None
@@ -640,9 +637,7 @@ def _link_one_file(
     for symbol in test_symbols:
         for candidate in _naming_targets(symbol, language):
             match = index.unique_by_name(candidate)
-            target = match[1].qualified_name if match else _lookup_external(
-                candidate, index_lookup
-            )
+            target = match[1].qualified_name if match else _lookup_external(candidate, index_lookup)
             if target:
                 record(test_path, symbol.qualified_name, target, CONFIDENCE_NAMING)
                 break

@@ -103,21 +103,96 @@ _PACKAGE_STEMS: frozenset[str] = frozenset({"__init__", "index", "mod"})
 IGNORED_EXTERNAL_CALLEES: frozenset[str] = frozenset(
     {
         # Python builtins
-        "abs", "all", "any", "bool", "bytes", "callable", "chr", "dict", "dir",
-        "enumerate", "filter", "float", "format", "frozenset", "getattr", "hasattr",
-        "hash", "id", "input", "int", "isinstance", "issubclass", "iter", "len", "list",
-        "map", "max", "min", "next", "object", "ord", "print", "range", "repr",
-        "reversed", "round", "set", "setattr", "slice", "sorted", "str", "sum", "super",
-        "tuple", "type", "vars", "zip",
+        "abs",
+        "all",
+        "any",
+        "bool",
+        "bytes",
+        "callable",
+        "chr",
+        "dict",
+        "dir",
+        "enumerate",
+        "filter",
+        "float",
+        "format",
+        "frozenset",
+        "getattr",
+        "hasattr",
+        "hash",
+        "id",
+        "input",
+        "int",
+        "isinstance",
+        "issubclass",
+        "iter",
+        "len",
+        "list",
+        "map",
+        "max",
+        "min",
+        "next",
+        "object",
+        "ord",
+        "print",
+        "range",
+        "repr",
+        "reversed",
+        "round",
+        "set",
+        "setattr",
+        "slice",
+        "sorted",
+        "str",
+        "sum",
+        "super",
+        "tuple",
+        "type",
+        "vars",
+        "zip",
         # JavaScript / TypeScript globals and ubiquitous host calls
-        "Array", "Boolean", "Number", "Object", "String", "Symbol", "Promise", "Error",
-        "Map", "Set", "WeakMap", "WeakSet", "Date", "RegExp", "JSON", "Math",
-        "parseInt", "parseFloat", "isNaN", "encodeURIComponent", "decodeURIComponent",
-        "setTimeout", "clearTimeout", "setInterval", "clearInterval", "structuredClone",
-        "console.log", "console.warn", "console.error", "console.info", "console.debug",
-        "JSON.parse", "JSON.stringify", "Object.keys", "Object.values", "Object.entries",
-        "Object.assign", "Array.isArray", "Array.from", "Promise.all",
-        "Promise.resolve", "Promise.reject",
+        "Array",
+        "Boolean",
+        "Number",
+        "Object",
+        "String",
+        "Symbol",
+        "Promise",
+        "Error",
+        "Map",
+        "Set",
+        "WeakMap",
+        "WeakSet",
+        "Date",
+        "RegExp",
+        "JSON",
+        "Math",
+        "parseInt",
+        "parseFloat",
+        "isNaN",
+        "encodeURIComponent",
+        "decodeURIComponent",
+        "setTimeout",
+        "clearTimeout",
+        "setInterval",
+        "clearInterval",
+        "structuredClone",
+        "console.log",
+        "console.warn",
+        "console.error",
+        "console.info",
+        "console.debug",
+        "JSON.parse",
+        "JSON.stringify",
+        "Object.keys",
+        "Object.values",
+        "Object.entries",
+        "Object.assign",
+        "Array.isArray",
+        "Array.from",
+        "Promise.all",
+        "Promise.resolve",
+        "Promise.reject",
     }
 )
 
@@ -199,9 +274,7 @@ def _import_key_candidates(
     )
 
 
-def _inheritance_key_candidates(
-    file_path: str, inheritance: ParsedInheritance
-) -> tuple[str, ...]:
+def _inheritance_key_candidates(file_path: str, inheritance: ParsedInheritance) -> tuple[str, ...]:
     """Return ``resolutions`` keys for an inheritance reference, most specific first."""
     child = inheritance.child_qualified_name
     return (
@@ -225,8 +298,8 @@ def _normalize_resolutions(
         return {}
     normalized: dict[str, Resolution] = {}
     for raw_key, raw_value in resolutions.items():
-        key = "::".join(str(part) for part in raw_key) if isinstance(raw_key, tuple) else str(
-            raw_key
+        key = (
+            "::".join(str(part) for part in raw_key) if isinstance(raw_key, tuple) else str(raw_key)
         )
         if isinstance(raw_value, Resolution):
             normalized[key] = raw_value
@@ -375,7 +448,9 @@ class _SymbolIndex:
 
     # -- module lookups ---------------------------------------------------
 
-    def resolve_module(self, module: str, from_path: str, *, is_relative: bool, level: int) -> str | None:
+    def resolve_module(
+        self, module: str, from_path: str, *, is_relative: bool, level: int
+    ) -> str | None:
         """Best-effort mapping of an import specifier onto a repository file path.
 
         Handles ``./x`` and ``../x`` specifiers, Python relative imports (``level``) and
@@ -560,7 +635,13 @@ def build_graph(
         )
     for parsed in parsed_files:
         _guard(
-            _add_call_edges, parsed.path, graph, parsed, index, resolved, bindings,
+            _add_call_edges,
+            parsed.path,
+            graph,
+            parsed,
+            index,
+            resolved,
+            bindings,
             include_file_nodes,
         )
     for parsed in parsed_files:
@@ -582,7 +663,9 @@ def _guard(function: Any, path: str, *args: Any) -> None:
     try:
         function(*args)
     except Exception:
-        logger.exception("graph build step %s failed for %s", getattr(function, "__name__", "?"), path)
+        logger.exception(
+            "graph build step %s failed for %s", getattr(function, "__name__", "?"), path
+        )
 
 
 def _add_nodes(graph: DependencyGraph, parsed: ParsedFile, include_file_nodes: bool) -> None:

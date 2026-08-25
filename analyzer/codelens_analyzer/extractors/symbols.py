@@ -749,10 +749,7 @@ def normalize_symbols(parsed: ParsedFile) -> list[ParsedSymbol]:
 def _has_public_owner(symbol_qualified_name: str, language: str) -> bool:
     """True when every component of a qualified name is public."""
     text = (symbol_qualified_name or "").replace("/", ".")
-    for part in text.split("."):
-        if part and not is_public_name(part, language):
-            return False
-    return True
+    return all(is_public_name(part, language) for part in text.split(".") if part)
 
 
 def public_api_symbols(files: Iterable[ParsedFile]) -> list[tuple[str, ParsedSymbol]]:

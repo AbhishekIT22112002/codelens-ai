@@ -552,9 +552,7 @@ class SafeWalk:
 
                 self.stats.files_yielded += 1
                 if self.stats.files_yielded > self.limits.max_files:
-                    message = (
-                        f"walk of {self.root} exceeded the {self.limits.max_files} file limit"
-                    )
+                    message = f"walk of {self.root} exceeded the {self.limits.max_files} file limit"
                     if self.raise_on_limit:
                         raise TooManyFilesError(message)
                     logger.warning("%s; stopping walk", message)
@@ -635,10 +633,12 @@ class SafeWalk:
             return None
 
         language = detect_language(relative)
-        if self.limits.allowed_languages is not None:
-            if language not in self.limits.allowed_languages:
-                self.stats.note_skip(relative)
-                return None
+        if (
+            self.limits.allowed_languages is not None
+            and language not in self.limits.allowed_languages
+        ):
+            self.stats.note_skip(relative)
+            return None
 
         try:
             # A symlink only reaches this point when `_may_follow` cleared it, in which

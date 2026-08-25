@@ -165,11 +165,7 @@ def _clean_roots(graph: DependencyGraph, roots: Iterable[str] | str) -> list[str
         # Materialise first: `roots` may be a generator, and it is scanned twice below.
         candidates = [identifier for identifier in roots if isinstance(identifier, str)]
     known = {identifier for identifier in candidates if identifier and identifier in graph}
-    missing = [
-        identifier
-        for identifier in candidates
-        if identifier and identifier not in known
-    ]
+    missing = [identifier for identifier in candidates if identifier and identifier not in known]
     if missing:
         logger.debug("ignoring %d unknown traversal root(s): %s", len(missing), missing[:5])
     return sorted(known)
@@ -219,9 +215,7 @@ def _traverse(
         discovered: dict[str, tuple[list[str], list[str]]] = {}
         for identifier, path, edge_types in frontier:
             edges = (
-                graph.out_edges(identifier, types)
-                if forward
-                else graph.in_edges(identifier, types)
+                graph.out_edges(identifier, types) if forward else graph.in_edges(identifier, types)
             )
             for edge in sorted(
                 edges, key=lambda item: (item.target if forward else item.source, item.type)
@@ -284,9 +278,7 @@ def bfs_dependents(
     Returns:
         A :class:`TraversalResult` whose hits never include the roots themselves.
     """
-    return _traverse(
-        graph, roots, forward=False, max_depth=max_depth, types=types, limit=limit
-    )
+    return _traverse(graph, roots, forward=False, max_depth=max_depth, types=types, limit=limit)
 
 
 def bfs_dependencies(

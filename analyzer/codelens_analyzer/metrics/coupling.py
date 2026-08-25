@@ -119,7 +119,7 @@ class CouplingMetrics:
 class _GraphView:
     """A read-only, binding-agnostic snapshot of a dependency graph."""
 
-    __slots__ = ("nodes", "attrs", "edges")
+    __slots__ = ("attrs", "edges", "nodes")
 
     def __init__(
         self,
@@ -472,9 +472,7 @@ def god_objects(graph: Any, *, min_fan_in: int = 20) -> list[str]:
     threshold = max(1, int(min_fan_in))
     metrics = coupling_metrics(graph)
     candidates = [
-        (identifier, value)
-        for identifier, value in metrics.items()
-        if value.afferent >= threshold
+        (identifier, value) for identifier, value in metrics.items() if value.afferent >= threshold
     ]
     candidates.sort(key=lambda item: (-item[1].afferent, -item[1].efferent, item[0]))
     if candidates:
@@ -527,8 +525,9 @@ def unstable_dependencies(
     if view is None:
         return []
 
-    keyed_by_file = any(not _is_file_node(key) and NODE_ID_SEPARATOR not in key
-                        for key in resolved_metrics)
+    keyed_by_file = any(
+        not _is_file_node(key) and NODE_ID_SEPARATOR not in key for key in resolved_metrics
+    )
     seen: set[tuple[str, str]] = set()
     violations: list[tuple[float, str, str]] = []
     for head, tail, edge_type in view.edges:

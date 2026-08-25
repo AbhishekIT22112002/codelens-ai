@@ -142,9 +142,7 @@ _JS_CONSTRUCTOR_RE = re.compile(
 _JS_MEMBER_CONSTRUCTOR_RE = re.compile(
     r"^\s*(this\.[A-Za-z_$][\w$]*)\s*=\s*(?:await\s+)?new\s+([A-Za-z_$][\w$.]*)\s*\("
 )
-_JS_ANNOTATION_RE = re.compile(
-    r"^\s*(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*:\s*([A-Z][\w$.]*)"
-)
+_JS_ANNOTATION_RE = re.compile(r"^\s*(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*:\s*([A-Z][\w$.]*)")
 _TS_INJECTED_PARAM_RE = re.compile(
     r"(?:private|public|protected)\s+(?:readonly\s+)?([A-Za-z_$][\w$]*)\s*:\s*([A-Z][\w$.]*)"
 )
@@ -665,9 +663,7 @@ class CallResolver:
                     return current_path, symbol
 
             for base in self._base_names(current_path, current_class):
-                resolved = self._resolve_class_expression(
-                    current_path, base, allow_unique=True
-                )
+                resolved = self._resolve_class_expression(current_path, base, allow_unique=True)
                 if resolved is not None:
                     queue.append((resolved[0], resolved[1], depth + 1))
         return None

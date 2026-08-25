@@ -26,7 +26,6 @@ from codelens_analyzer.security.limits import (
 )
 from codelens_analyzer.security.redaction import redact_secrets
 
-
 # ---------------------------------------------------------------------------
 # Policy
 # ---------------------------------------------------------------------------

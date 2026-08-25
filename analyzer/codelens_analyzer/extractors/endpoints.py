@@ -115,8 +115,7 @@ _EXPRESS_APP_RE = re.compile(
     r"(?:express\s*\.\s*)?Router\s*\(|require\s*\(\s*['\"]express['\"]\s*\)\s*\(\s*\))"
 )
 _EXPRESS_ROUTE_RE = re.compile(
-    r"(?<![\w.])([A-Za-z_$][\w$]*)\s*\.\s*"
-    r"(get|post|put|patch|delete|head|options|all|use)\s*\("
+    r"(?<![\w.])([A-Za-z_$][\w$]*)\s*\.\s*" r"(get|post|put|patch|delete|head|options|all|use)\s*\("
 )
 _DJANGO_NAMED_GROUP_RE = re.compile(r"\(\?P<(\w+)>[^)]*\)")
 _DJANGO_CONVERTER_RE = re.compile(r"<(?:\w+:)?(\w+)>")
@@ -424,9 +423,7 @@ def _symbol_at_line(parsed: ParsedFile, line: int) -> ParsedSymbol | None:
     return best
 
 
-def _endpoint(
-    *, method: str, path: str, handler: str, framework: str, line: int
-) -> ParsedEndpoint:
+def _endpoint(*, method: str, path: str, handler: str, framework: str, line: int) -> ParsedEndpoint:
     """Build a normalised :class:`ParsedEndpoint`."""
     return ParsedEndpoint(
         method=(method or ANY_METHOD).strip().upper(),
@@ -705,9 +702,7 @@ def _nest_endpoints(parsed: ParsedFile, source_text: str) -> list[ParsedEndpoint
             expression = _parse_call_expression(decorator)
             if expression is None or expression[0] != "Controller":
                 continue
-            controllers[symbol.qualified_name] = _first_string_arg(
-                expression[1], ("path",)
-            ) or ""
+            controllers[symbol.qualified_name] = _first_string_arg(expression[1], ("path",)) or ""
             break
     if not controllers:
         return []
@@ -825,9 +820,7 @@ def _existing_endpoints(parsed: ParsedFile, source_text: str) -> list[ParsedEndp
     ]
 
 
-def detect_endpoints(
-    parsed: ParsedFile, source: str | bytes | None = None
-) -> list[ParsedEndpoint]:
+def detect_endpoints(parsed: ParsedFile, source: str | bytes | None = None) -> list[ParsedEndpoint]:
     """Detect the HTTP routes a parsed file exposes.
 
     Supported frameworks and the evidence each one needs:
@@ -870,9 +863,7 @@ def detect_endpoints(
         try:
             collected.extend(detector(parsed, source_text))
         except Exception:
-            logger.exception(
-                "endpoint detector %s failed for %s", detector.__name__, parsed.path
-            )
+            logger.exception("endpoint detector %s failed for %s", detector.__name__, parsed.path)
 
     seen: set[tuple[str, str, str, str]] = set()
     unique: list[ParsedEndpoint] = []

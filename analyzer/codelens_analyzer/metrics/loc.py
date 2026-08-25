@@ -258,11 +258,15 @@ def _scan(source: str, syntax: _Syntax) -> tuple[str, ...]:
             elif mode == "regex":
                 # An unterminated regex is a lexing mistake; recover at the line break.
                 mode = "code"
-            elif mode == "string" and not escaped_eol:
-                if len(string_end) == 1 and not string_is_template:
-                    # A single-quoted string never spans lines; recover rather than
-                    # swallowing the rest of the file after one stray quote.
-                    mode = "code"
+            elif (
+                mode == "string"
+                and not escaped_eol
+                and len(string_end) == 1
+                and not string_is_template
+            ):
+                # A single-quoted string never spans lines; recover rather than
+                # swallowing the rest of the file after one stray quote.
+                mode = "code"
             escaped_eol = False
             index += 1
             continue

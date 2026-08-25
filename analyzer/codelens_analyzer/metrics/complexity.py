@@ -33,8 +33,7 @@ from ..parsers.base import (
     node_text,
     walk,
 )
-from .loc import comment_ratio as loc_comment_ratio
-from .loc import loc_for_span
+from .loc import comment_ratio as loc_comment_ratio, loc_for_span
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from ..parsers.base import ParseOutput
@@ -547,7 +546,7 @@ def cyclomatic_complexity(node: Any, language: str, *, source: bytes = b"") -> i
 class _CognitiveState:
     """Mutable accumulator threaded through the cognitive-complexity traversal."""
 
-    __slots__ = ("language", "nest_inc", "nest_only", "source", "self_name", "total", "truncated")
+    __slots__ = ("language", "nest_inc", "nest_only", "self_name", "source", "total", "truncated")
 
     def __init__(self, language: str, source: bytes, self_name: str) -> None:
         self.language = language

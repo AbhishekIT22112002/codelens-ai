@@ -491,12 +491,16 @@ def _execute(
     direct child on timeout, the process is started via ``Popen`` in its own process
     group/session so the entire tree can be reaped instead.
     """
-    if os.name == "nt" and argv and argv[0].lower().endswith((".cmd", ".bat")):
-        if not _windows_batch_args_are_safe(argv):
-            return _Execution(
-                returncode=-1,
-                error="refusing to invoke a Windows batch shim with shell-metacharacter arguments",
-            )
+    if (
+        os.name == "nt"
+        and argv
+        and argv[0].lower().endswith((".cmd", ".bat"))
+        and not _windows_batch_args_are_safe(argv)
+    ):
+        return _Execution(
+            returncode=-1,
+            error="refusing to invoke a Windows batch shim with shell-metacharacter arguments",
+        )
 
     popen_kwargs: dict[str, Any] = {
         "cwd": str(cwd),

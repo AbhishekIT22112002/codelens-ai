@@ -31,7 +31,7 @@ from typing import Any
 
 from ..models import ParsedSymbol
 from .base import field, first_child_of_type, named_children, node_span, node_text
-from .javascript_parser import _JavaScriptExtractor, JavaScriptParser
+from .javascript_parser import JavaScriptParser, _JavaScriptExtractor
 
 logger = logging.getLogger(__name__)
 

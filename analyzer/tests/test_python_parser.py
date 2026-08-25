@@ -74,7 +74,7 @@ def test_symbol_details_are_populated(sample_repo: Path) -> None:
     assert to_dict.body_fingerprint
 
     init = by_name["Record.__init__"]
-    assert init.parameters == ['id: str', 'created_at: str = ""']
+    assert init.parameters == ["id: str", 'created_at: str = ""']
     # Dunder methods are not part of a module's importable surface.
     assert init.is_exported is False
 
@@ -191,9 +191,9 @@ def test_relative_imports_record_their_level() -> None:
 def test_aliased_imports_keep_the_alias() -> None:
     """`import x as y` and `from m import a as b` both keep the alias."""
     parsed = _parse("import numpy as np\nfrom os import path as p\n")
-    plain = [i for i in parsed.imports if i.module == "numpy"][0]
+    plain = next(i for i in parsed.imports if i.module == "numpy")
     assert plain.alias == "np"
-    from_import = [i for i in parsed.imports if i.module == "os"][0]
+    from_import = next(i for i in parsed.imports if i.module == "os")
     assert ("path", "p") in from_import.names
 
 
@@ -221,7 +221,9 @@ def test_properties_and_constants_are_typed() -> None:
 def test_body_fingerprint_tracks_the_body_only() -> None:
     """Two functions with identical bodies share a fingerprint; a changed body does not."""
     same = _parse(
-        "def a(x):\n    return x + 1\n\n\ndef b(x):\n    return x + 1\n\n\ndef c(x):\n    return x + 2\n"
+        "def a(x):\n    return x + 1\n\n\n"
+        "def b(x):\n    return x + 1\n\n\n"
+        "def c(x):\n    return x + 2\n"
     )
     by_name = {s.qualified_name: s.body_fingerprint for s in same.symbols}
     assert by_name["a"] == by_name["b"]

@@ -65,7 +65,10 @@ namespaces = false
 line-length = 100
 target-version = "py311"
 src = ["codelens_analyzer", "tests"]
-extend-exclude = [".venv", "build", "dist"]
+# tests/fixtures is sample code the analyzer *parses*. It stands in for someone else's
+# repository, so it must keep the shape it was authored with — formatting it to our
+# house style would quietly change what the parser tests are asserting against.
+extend-exclude = [".venv", "build", "dist", "tests/fixtures"]
 
 [tool.ruff.lint]
 select = [

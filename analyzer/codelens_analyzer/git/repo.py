@@ -40,7 +40,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -174,9 +174,7 @@ _DEEPEN_STEPS: tuple[int, ...] = (50, 250, 1000)
 _URL_CREDENTIALS_RE = re.compile(r"(?P<scheme>[A-Za-z][A-Za-z0-9+.\-]*://)(?P<cred>[^/\s@]+)@")
 
 #: GitHub personal-access / installation / OAuth token shapes.
-_GITHUB_TOKEN_RE = re.compile(
-    r"\b(?:gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,})\b"
-)
+_GITHUB_TOKEN_RE = re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,})\b")
 
 #: ``Authorization: Bearer xyz`` / ``AUTHORIZATION: basic xyz`` in captured stderr.
 _AUTH_HEADER_RE = re.compile(r"(?i)\b(authorization\s*[:=]\s*)(\S+)")
@@ -372,10 +370,8 @@ def _kill_process_tree(process: subprocess.Popen[bytes]) -> None:
         else:
             process.kill()
     except Exception:  # pragma: no cover - the process may already be gone
-        try:
+        with suppress(Exception):
             process.kill()
-        except Exception:
-            pass
 
 
 def run_git(
@@ -414,7 +410,11 @@ def run_git(
     if executable is None:
         raise GitError(
             "git executable not found on PATH"
-            + (f" (GitPython import failed: {_GITPYTHON_IMPORT_ERROR})" if _gitpython is None else "")
+            + (
+                f" (GitPython import failed: {_GITPYTHON_IMPORT_ERROR})"
+                if _gitpython is None
+                else ""
+            )
         )
 
     command = [executable, *SAFETY_CONFIG, *args]
@@ -442,10 +442,8 @@ def run_git(
         stdout, stderr_bytes = process.communicate(input=input_bytes, timeout=timeout)
     except subprocess.TimeoutExpired:
         _kill_process_tree(process)
-        try:
+        with suppress(Exception):  # pragma: no cover - already killed
             process.communicate(timeout=5)
-        except Exception:  # pragma: no cover - already killed
-            pass
         raise GitTimeoutError(
             _scrub(f"git {display} timed out after {timeout}s", *secrets)
         ) from None
@@ -639,9 +637,7 @@ _GROUP = "\x1d"
 #: ``git show``/``git log`` pretty format shared by :meth:`GitRepo.commit_meta` and the
 #: history module. ``%B`` (raw body) comes last and is terminated by ``%x1d`` so that a
 #: multi-line message cannot be confused with the numstat lines that follow it.
-COMMIT_FORMAT = (
-    f"%x1e%H{_UNIT}%an{_UNIT}%ae{_UNIT}%aI{_UNIT}%cI{_UNIT}%P{_UNIT}%B{_GROUP}"
-)
+COMMIT_FORMAT = f"%x1e%H{_UNIT}%an{_UNIT}%ae{_UNIT}%aI{_UNIT}%cI{_UNIT}%P{_UNIT}%B{_GROUP}"
 
 
 def _parse_iso(value: str) -> datetime | None:
@@ -835,7 +831,13 @@ class GitRepo:
             args += ["--branch", branch]
         args += ["--", authenticated_url(url, token), str(destination)]
 
-        logger.info("cloning %s into %s (depth=%s, branch=%s)", sanitize_url(url), destination, depth, branch)
+        logger.info(
+            "cloning %s into %s (depth=%s, branch=%s)",
+            sanitize_url(url),
+            destination,
+            depth,
+            branch,
+        )
         try:
             run_git(args, cwd=None, timeout=timeout, secrets=secrets)
         except GitError as exc:
@@ -1040,7 +1042,9 @@ class GitRepo:
         try:
             self._run(*args, remote, sha, timeout=timeout)
         except GitError as exc:
-            logger.debug("targeted fetch of %s failed: %s", sha[:12], _scrub(str(exc), *self._secrets))
+            logger.debug(
+                "targeted fetch of %s failed: %s", sha[:12], _scrub(str(exc), *self._secrets)
+            )
         if self.has_commit(sha):
             return True
 
@@ -1071,8 +1075,12 @@ class GitRepo:
             return True
         try:
             self._run(
-                "fetch", "--no-tags", "--no-recurse-submodules", "--unshallow",
-                self._fetch_remote(), timeout=timeout,
+                "fetch",
+                "--no-tags",
+                "--no-recurse-submodules",
+                "--unshallow",
+                self._fetch_remote(),
+                timeout=timeout,
             )
         except GitError as exc:
             logger.warning("unshallow failed: %s", _scrub(str(exc), *self._secrets))
@@ -1085,8 +1093,12 @@ class GitRepo:
             return False
         try:
             self._run(
-                "fetch", "--no-tags", "--no-recurse-submodules", f"--deepen={int(depth)}",
-                self._fetch_remote(), timeout=timeout,
+                "fetch",
+                "--no-tags",
+                "--no-recurse-submodules",
+                f"--deepen={int(depth)}",
+                self._fetch_remote(),
+                timeout=timeout,
             )
         except GitError as exc:
             logger.debug("deepen(%d) failed: %s", depth, _scrub(str(exc), *self._secrets))
@@ -1118,7 +1130,7 @@ class GitRepo:
         Raises:
             CommitNotFoundError: ``strict`` is set and at least one commit is missing.
         """
-        wanted = [sha for sha in dict.fromkeys(s for s in shas if s)]
+        wanted = list(dict.fromkeys(s for s in shas if s))
         missing = [sha for sha in wanted if not self.has_commit(sha)]
         if not missing:
             return []
@@ -1253,9 +1265,7 @@ class GitRepo:
             return None
         return result.stdout
 
-    def file_size(
-        self, path: str, sha: str | None = None, *, timeout: int | None = None
-    ) -> int:
+    def file_size(self, path: str, sha: str | None = None, *, timeout: int | None = None) -> int:
         """Return the size in bytes of a blob in a revision (0 when absent)."""
         clean = _normalize_repo_path(path)
         if not clean:
@@ -1278,8 +1288,13 @@ class GitRepo:
             CommitNotFoundError: ``sha`` is not present locally.
         """
         result = self._run(
-            "show", "--no-patch", "--no-notes", f"--format={COMMIT_FORMAT}", sha,
-            check=False, timeout=timeout,
+            "show",
+            "--no-patch",
+            "--no-notes",
+            f"--format={COMMIT_FORMAT}",
+            sha,
+            check=False,
+            timeout=timeout,
         )
         if not result.ok:
             raise CommitNotFoundError(f"commit not found: {sha[:12]}")
@@ -1304,9 +1319,7 @@ class GitRepo:
         except ValueError:
             return 0
 
-    def repo_size_bytes(
-        self, *, include_git_dir: bool = True, max_entries: int = 500_000
-    ) -> int:
+    def repo_size_bytes(self, *, include_git_dir: bool = True, max_entries: int = 500_000) -> int:
         """Total on-disk size of the clone in bytes.
 
         Used to enforce ``settings.max_repo_size_mb`` before an expensive index. The walk

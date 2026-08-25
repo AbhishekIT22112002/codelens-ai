@@ -36,9 +36,7 @@ __all__ = [
 
 #: Symbol types that behave like a class: they own members and can be instantiated or
 #: extended. ``type_alias`` is included because TypeScript code frequently extends one.
-CLASS_LIKE_SYMBOL_TYPES: frozenset[str] = frozenset(
-    {"class", "interface", "enum", "type_alias"}
-)
+CLASS_LIKE_SYMBOL_TYPES: frozenset[str] = frozenset({"class", "interface", "enum", "type_alias"})
 
 #: Symbol types that can appear on the target side of a ``CALLS`` edge.
 CALLABLE_SYMBOL_TYPES: frozenset[str] = frozenset({"function", "method", "api_endpoint"})

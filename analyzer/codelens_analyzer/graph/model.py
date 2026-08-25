@@ -439,12 +439,8 @@ class GraphEdge:
         missing but ``target_name`` / ``target_module`` is present, points the edge at the
         matching ``external::`` node with ``resolved=False``.
         """
-        source = _as_str(
-            data.get("source") or data.get("source_id") or data.get("source_node_id")
-        )
-        target = _as_str(
-            data.get("target") or data.get("target_id") or data.get("target_node_id")
-        )
+        source = _as_str(data.get("source") or data.get("source_id") or data.get("source_node_id"))
+        target = _as_str(data.get("target") or data.get("target_id") or data.get("target_node_id"))
         attrs = _as_attrs(data.get("attrs"))
         target_name = _as_str(data.get("target_name") or attrs.get("target_name"))
         target_module = _as_str(data.get("target_module") or attrs.get("target_module"))
@@ -813,9 +809,7 @@ class DependencyGraph:
 
     # -- neighbourhood ----------------------------------------------------
 
-    def out_edges(
-        self, node_id_: str, types: Iterable[str] | str | None = None
-    ) -> list[GraphEdge]:
+    def out_edges(self, node_id_: str, types: Iterable[str] | str | None = None) -> list[GraphEdge]:
         """Return the edges leaving ``node_id_`` — the things it depends on."""
         return self._incident(node_id_, types, outgoing=True)
 
@@ -861,7 +855,9 @@ class DependencyGraph:
 
     def neighbours(self, node_id_: str, types: Iterable[str] | str | None = None) -> list[str]:
         """Return the sorted ids linked to this node in either direction."""
-        return sorted(set(self.successors(node_id_, types)) | set(self.predecessors(node_id_, types)))
+        return sorted(
+            set(self.successors(node_id_, types)) | set(self.predecessors(node_id_, types))
+        )
 
     # -- derived graphs ---------------------------------------------------
 
@@ -1018,7 +1014,5 @@ def to_networkx_digraph(
                 merged.append(edge.type)
             data["types"] = merged
         else:
-            digraph.add_edge(
-                edge.source, edge.target, weight=edge.confidence, types=[edge.type]
-            )
+            digraph.add_edge(edge.source, edge.target, weight=edge.confidence, types=[edge.type])
     return digraph

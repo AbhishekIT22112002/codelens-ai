@@ -853,7 +853,9 @@ class _JavaScriptExtractor:
                             is_type_only = True
                         imported = node_text(field(specifier, "name"), self.source)
                         alias_node = field(specifier, "alias")
-                        local = node_text(alias_node, self.source) if alias_node is not None else None
+                        local = (
+                            node_text(alias_node, self.source) if alias_node is not None else None
+                        )
                         if imported:
                             names.append((imported, local))
 
@@ -1009,9 +1011,9 @@ class _JavaScriptExtractor:
         if callee == "require" and receiver is None:
             self._record_require(node)
             return
-        if receiver is None and callee in JS_TEST_GLOBALS:
-            self._saw_test_marker = True
-        elif receiver is not None and _receiver_root(receiver) in JS_TEST_GLOBALS:
+        if (receiver is None and callee in JS_TEST_GLOBALS) or (
+            receiver is not None and _receiver_root(receiver) in JS_TEST_GLOBALS
+        ):
             self._saw_test_marker = True
         if self._is_builtin(callee, receiver):
             return
@@ -1174,10 +1176,7 @@ class _JavaScriptExtractor:
         """True when ``node`` has a direct child of type ``token`` (``async``, ``get``, ...)."""
         if node is None:
             return False
-        for child in getattr(node, "children", None) or ():
-            if child.type == token:
-                return True
-        return False
+        return any(child.type == token for child in getattr(node, "children", None) or ())
 
     def _unwrap_function(self, value: Any) -> Any | None:
         """Return the function expression behind a declarator value, or ``None``."""
@@ -1337,10 +1336,7 @@ class _JavaScriptExtractor:
         """True when a subtree contains any JSX element or fragment."""
         if node is None:
             return False
-        for child in walk(node):
-            if child.type in _JSX_NODE_TYPES:
-                return True
-        return False
+        return any(child.type in _JSX_NODE_TYPES for child in walk(node))
 
     def _docstring(self, node: Any) -> str | None:
         """Return the leading JSDoc block (or ``//`` run) documenting a declaration."""

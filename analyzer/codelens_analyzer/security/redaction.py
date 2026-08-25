@@ -83,7 +83,9 @@ SECRET_PATTERNS: tuple[SecretPattern, ...] = (
     SecretPattern(
         name="github_token",
         pattern=r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{16,255}\b",
-        description="GitHub personal access, OAuth, user-to-server, server-to-server or refresh token.",
+        description=(
+            "GitHub personal access, OAuth, user-to-server, server-to-server or refresh token."
+        ),
     ),
     SecretPattern(
         name="github_fine_grained_pat",
@@ -171,9 +173,7 @@ SECRET_PATTERNS: tuple[SecretPattern, ...] = (
     ),
     SecretPattern(
         name="generic_api_key",
-        pattern=(
-            r"(?i:api[_\-]?key)[\"']?\s*[:=]\s*[\"']?(?P<secret>[A-Za-z0-9_\-]{16,512})"
-        ),
+        pattern=(r"(?i:api[_\-]?key)[\"']?\s*[:=]\s*[\"']?(?P<secret>[A-Za-z0-9_\-]{16,512})"),
         description="Generic `api_key = <value>` assignment with a plausible key length.",
     ),
     SecretPattern(

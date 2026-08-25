@@ -265,7 +265,7 @@ def symbols_touched(
     ``FileDiff.removed_lines`` are numbered in the *base* revision. A symbol's
     ``span.start_line``/``span.end_line`` are numbered in whichever revision the file was
     parsed from. Mixing the two silently produces plausible-looking nonsense: a function
-    at head lines 40–60 will "match" removals at base lines 40–60 that actually belong to
+    at head lines 40-60 will "match" removals at base lines 40-60 that actually belong to
     a completely different declaration.
 
     So:
@@ -605,9 +605,7 @@ def _return_type_is_breaking(old: str | None, new: str | None) -> bool:
         return False
     old_members = _union_members(old_text)
     new_members = _union_members(new_text)
-    if new_members and old_members and new_members <= old_members:
-        return False
-    return True
+    return not (new_members and old_members and new_members <= old_members)
 
 
 # ===========================================================================
@@ -765,8 +763,7 @@ def classify_change(
     reordered = common_old != common_new
 
     newly_required = any(
-        p.is_required
-        and (p.name not in old_by_name or not old_by_name[p.name].is_required)
+        p.is_required and (p.name not in old_by_name or not old_by_name[p.name].is_required)
         for p in new_params
     )
 
@@ -877,9 +874,7 @@ def compute_diff_base(
         )
         return base_sha
     if resolved != base_sha:
-        logger.debug(
-            "using merge base %s instead of base %s", resolved[:12], base_sha[:12]
-        )
+        logger.debug("using merge base %s instead of base %s", resolved[:12], base_sha[:12])
     return resolved
 
 
@@ -1009,7 +1004,7 @@ def _numstat_entries(
     timeout: int | None,
 ) -> list[dict[str, Any]]:
     """Parse ``git diff --numstat -z`` into ordered per-file records."""
-    output = repo._run(  # noqa: SLF001 - GitRepo._run is the module's own command channel
+    output = repo._run(
         "diff",
         "--numstat",
         "-z",
@@ -1074,7 +1069,7 @@ def _name_status(
     timeout: int | None,
 ) -> dict[str, tuple[str, str | None]]:
     """Map each post-image path to its ``(status_letter, pre-rename path)``."""
-    output = repo._run(  # noqa: SLF001 - GitRepo._run is the module's own command channel
+    output = repo._run(
         "diff",
         "--name-status",
         "-z",
@@ -1139,7 +1134,7 @@ def _collect_patches(
     if not file_diffs:
         return {}
 
-    output = repo._run(  # noqa: SLF001 - GitRepo._run is the module's own command channel
+    output = repo._run(
         "diff",
         "--unified=0",
         "--no-color",
@@ -1190,7 +1185,7 @@ def _single_file_patch(
     paths = [file_diff.path]
     if file_diff.old_path and file_diff.old_path != file_diff.path:
         paths.append(file_diff.old_path)
-    output = repo._run(  # noqa: SLF001 - GitRepo._run is the module's own command channel
+    output = repo._run(
         "diff",
         "--unified=0",
         "--no-color",

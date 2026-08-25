@@ -331,9 +331,7 @@ def _find_cycles_in_adjacency(
                 restricted, bounded_length, remaining, deadline
             )
         else:
-            found, hit_bound = _enumerate_fallback(
-                restricted, bounded_length, remaining, deadline
-            )
+            found, hit_bound = _enumerate_fallback(restricted, bounded_length, remaining, deadline)
         collected.extend(found)
         truncated = truncated or hit_bound
 
@@ -373,7 +371,9 @@ def find_cycles(
         adj, limit=limit, max_length=max_length, time_budget=time_budget
     )
     if include_self_loops:
-        loops = [[identifier] for identifier in sorted(adj) if identifier in adj.get(identifier, ())]
+        loops = [
+            [identifier] for identifier in sorted(adj) if identifier in adj.get(identifier, ())
+        ]
         cycles = (loops + cycles)[: max(0, int(limit))]
     if truncated:
         logger.debug("cycle search truncated at %d cycles", len(cycles))
