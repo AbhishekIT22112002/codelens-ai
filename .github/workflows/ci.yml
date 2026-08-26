@@ -234,7 +234,7 @@ jobs:
         run: npm run check:boot
 
       - name: Upload the built bundle
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: web-dist
           # Artifact paths are relative to the WORKSPACE, not to this job's
