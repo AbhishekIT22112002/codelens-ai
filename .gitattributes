@@ -8,8 +8,9 @@
 #     is pointed at, turning a one-line edit into a whole-file diff;
 #   * everything ships in Linux containers, where a stray CR in a shell script or an
 #     entrypoint is a runtime error, not a cosmetic issue;
-#   * the Claude Code workflow approval dialog refuses a script containing carriage
-#     returns, which is how `docs/engineering/workflows/*.js` first failed to launch.
+#   * the workflow approval dialog refuses a script containing carriage returns, which is
+#     how the build's agent workflow scripts first failed to launch (those scripts now
+#     live in the private codelens-docs repository).
 #
 # `eol=lf` pins the checkout, so the working tree matches the index on every platform and
 # no one has to remember to set `core.autocrlf=false` by hand.

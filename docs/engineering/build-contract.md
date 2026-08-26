@@ -4,8 +4,9 @@ This document is the **single source of truth** for module paths, names, signatu
 values, and database columns. Every file in the repository must conform to it. If code and
 this document disagree, the code is wrong.
 
-Product spec: `docs/product/requirements-source.md` (section 1..58 of the second half —
-"GitHub PR Risk & Code Intelligence Platform"). The first half of that document is a
+Product spec: `product/requirements-source.md` in the private internal-docs repository
+(https://github.com/AbhishekIT22112002/codelens-docs) — section 1..58 of the second half,
+"GitHub PR Risk & Code Intelligence Platform". The first half of that document is a
 superseded earlier plan kept for provenance.
 
 ---
@@ -57,7 +58,6 @@ codelens/
 ├── .github/workflows/{ci.yml,codeql.yml}
 ├── docs/
 │   ├── engineering/build-contract.md      (this file)
-│   ├── product/requirements-source.md
 │   ├── architecture.md
 │   ├── api.md
 │   ├── database.md

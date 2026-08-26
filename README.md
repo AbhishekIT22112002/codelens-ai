@@ -563,4 +563,4 @@ Honest list. These are real, and none of them is hidden in a commit message.
 | [`docs/operations.md`](docs/operations.md) | Running it: queues, retries, dead letters, metrics, hosted targets |
 | [`docs/github-app.md`](docs/github-app.md) | Registering the App, permissions, events, local webhook delivery |
 | [`docs/decisions/`](docs/decisions/README.md) | 16 ADRs — why PostgreSQL over Neo4j, tree-sitter over language servers, Celery over the alternatives, and why the LLM is second |
-| [`docs/engineering/BUILD-STATUS.md`](docs/engineering/BUILD-STATUS.md) | Component-by-component verified state, and the traps found while verifying |
+| [`docs/engineering/build-contract.md`](docs/engineering/build-contract.md) | The normative spec every module is coded against — enums, schema, routes, response shapes |
