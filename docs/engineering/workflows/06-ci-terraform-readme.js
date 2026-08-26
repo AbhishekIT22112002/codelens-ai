@@ -143,9 +143,16 @@ a \`concurrency\` group keyed on the ref. Jobs:
    facts) and \`SECRET_KEY\` to a throwaway value at the job level.
 
 2. \`frontend\` — \`ubuntu-latest\`, **Node 22**, \`cache: npm\` keyed on
-   \`frontend/package-lock.json\`. \`npm ci\`, then \`npm run lint\`, \`tsc --noEmit\` against
-   **both** \`tsconfig.app.json\` and \`tsconfig.node.json\`, \`npm run test -- --run\`, and
-   \`npm run build\`. Upload the built \`dist/\` as an artifact.
+   \`frontend/package-lock.json\`. Use the scripts \`package.json\` already defines rather
+   than open-coding the tools, so CI and a developer's local run cannot drift:
+   \`npm ci\`, \`npm run lint\`, \`npm run typecheck\` (it already covers **both** tsconfigs),
+   \`npm run test\` (already \`vitest run\`), \`npm run build\`. Upload the built \`dist/\` as an
+   artifact.
+   Note \`npm run lint\` is \`eslint .\` with no \`--max-warnings\`, so it exits 0 on warnings.
+   There are currently 4, all \`react-refresh/only-export-components\` in shadcn-style
+   primitives that export a variants helper beside the component — that is the idiom, not
+   a defect. **Do not add \`--max-warnings 0\`**: it would turn CI red on day one over a
+   stylistic rule nobody has agreed to enforce.
 
 3. \`migrations\` — same Postgres service; runs \`alembic upgrade head\` then
    \`alembic downgrade base\` then \`alembic upgrade head\` again, proving the migrations are
