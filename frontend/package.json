@@ -15,6 +15,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run",
     "test:watch": "vitest",
+    "check:boot": "node scripts/check-bundle-boots.mjs",
+    "verify": "npm run lint && npm run typecheck && npm run test && npm run build && npm run check:boot",
     "format": "prettier --write \"src/**/*.{ts,tsx,css,json}\" \"*.{ts,js,cjs,mjs,json,html,md}\""
   },
   "dependencies": {

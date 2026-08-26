@@ -224,6 +224,15 @@ jobs:
       - name: Build
         run: npm run build
 
+      # `vite build` exiting 0 does NOT mean the bundle runs. This project shipped a build
+      # that passed lint, typecheck, tests and build, and then died on its first evaluated
+      # line because manualChunks had put React and Radix in an import cycle — the page just
+      # sat on "Loading CodeLens AI…". This step evaluates the real built entry under a DOM
+      # and fails if the app does not mount, which is the only gate that catches that class
+      # of bug. Do not drop it.
+      - name: Check the built bundle boots
+        run: npm run check:boot
+
       - name: Upload the built bundle
         uses: actions/upload-artifact@v4
         with:

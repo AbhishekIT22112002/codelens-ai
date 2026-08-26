@@ -42,11 +42,49 @@ function packageNameFromId(id: string): string | undefined {
 }
 
 /**
- * Split heavy third-party libraries into their own vendor chunks so the initial
- * dashboard payload stays small: Monaco, React Flow and Recharts are each only
- * needed on a couple of routes.
+ * Split the three heavy, route-local libraries into their own chunks so the initial
+ * dashboard payload stays small: Monaco, React Flow and Recharts are each needed on only
+ * a couple of routes, and all three are reached exclusively through `React.lazy` pages.
+ *
+ * ## Everything else goes in ONE chunk, on purpose
+ *
+ * An earlier version of this function also split `vendor-react` (react, react-dom,
+ * react-router), `vendor-radix` (`@radix-ui/*`) and `vendor-query` out of the catch-all.
+ * That shipped a bundle that **could not boot**: the built app died on
+ * `Cannot read properties of undefined (reading 'forwardRef')` inside
+ * `@radix-ui/react-slot`, and the page never got past its loading placeholder.
+ *
+ * The cause was a three-way cycle *between the chunks*:
+ *
+ *   vendor-react  -> vendor        (react-router imports @remix-run/router)
+ *   vendor        -> vendor-radix  (cmdk imports @radix-ui/react-dialog)
+ *   vendor-radix  -> vendor-react  (every primitive imports React)
+ *
+ * ES modules in a cycle are entered before their imports finish initialising, so whichever
+ * chunk the browser evaluated first saw `React` as `undefined`. Rollup does not warn about
+ * this and `vite build` exits 0, so no lint, typecheck, unit test or build check catches
+ * it — only loading the bundle does. See `scripts/check-bundle-boots.mjs`, which now runs
+ * as part of `npm run verify` for exactly this reason.
+ *
+ * A single chunk cannot cycle with itself, so grouping the interdependent React /
+ * Radix / router / everything-else set together is what makes the build correct. It costs
+ * nothing: the entry eagerly imported all four of those chunks anyway, so the browser
+ * downloads the same bytes either way — just in one file instead of four.
+ *
+ * If you split anything back out of `vendor`, re-run the boot check and confirm the new
+ * chunk is a *leaf* (nothing in `vendor` imports it back). The three below are leaves.
  */
 function manualChunks(id: string): string | undefined {
+  // Vite's dynamic-import preload helper is a *virtual* module, so it has no
+  // `node_modules/` path and `packageNameFromId` cannot classify it. Left unassigned,
+  // Rollup is free to put it anywhere — and it chose `vendor-monaco`. The entry calls the
+  // helper for each of its four lazy routes, so the entry then had to statically import
+  // that chunk just to reach it, pulling all 4.4 MB of Monaco into the *initial* payload
+  // and defeating the lazy splitting completely. `vendor` is eager either way, so pinning
+  // the helper there costs nothing and keeps the heavy chunks genuinely lazy.
+  if (id.includes("vite/preload-helper")) {
+    return "vendor";
+  }
   const name = packageNameFromId(id);
   if (name === undefined) {
     return undefined;
@@ -59,21 +97,6 @@ function manualChunks(id: string): string | undefined {
   }
   if (name === "recharts" || name === "victory-vendor") {
     return "vendor-charts";
-  }
-  if (name.startsWith("@radix-ui/")) {
-    return "vendor-radix";
-  }
-  if (name === "@tanstack/react-query") {
-    return "vendor-query";
-  }
-  if (
-    name === "react" ||
-    name === "react-dom" ||
-    name === "react-router" ||
-    name === "react-router-dom" ||
-    name === "scheduler"
-  ) {
-    return "vendor-react";
   }
   return "vendor";
 }

@@ -352,10 +352,59 @@ is empty, and the only files on disk it does not cover are the pre-existing prim
 | `npm run test` | **147 passed** across 8 files |
 | `npm run build` | succeeds in ~52s |
 
-The build is the useful check, because it proves the code-splitting is real: Monaco
-(4.4 MB), `@xyflow/react` and recharts all land in lazy chunks, and `ArchitecturePage`,
-`CodeExplorerPage` and `AssistantPage` each get their own, leaving the initial bundle at
-329 kB — 90 kB gzipped.
+**`npm run build` exiting 0 does not mean the bundle runs**, and taking it as proof was a
+mistake made here once already — see "The bundle that passed every gate and could not
+boot" below. `npm run verify` now chains all five checks including
+`npm run check:boot`, which is the only one that evaluates the built entry.
+
+Initial JS payload after the chunking fix: `index` 329 kB + `vendor` 809 kB +
+`vendor-charts` 255 kB + `vendor-graph` 124 kB ≈ **1.52 MB raw, ~405 kB gzipped**. Monaco
+(4.4 MB) is genuinely lazy and `ArchitecturePage`, `CodeExplorerPage`, `AssistantPage` and
+`ImpactGraphPreview` each get their own chunk. Recharts is still eager because
+`RepositoryPage` is not a lazy route and renders the trend chart — a deliberate trade, not
+an oversight, but the obvious next win if the initial payload matters.
+
+### The bundle that passed every gate and could not boot
+
+Reported by the user on 2026-08-26: the dashboard sat on "Loading CodeLens AI…" forever.
+`npm run lint`, `npm run typecheck`, `npm run test` (147 passing) and `npm run build` were
+**all green** on that exact tree. None of them loads the built bundle, so none of them
+could see it.
+
+`main.tsx` removes the `#app-boot` placeholder before rendering, so the placeholder still
+being visible meant module evaluation threw before that line. It did:
+
+    TypeError: Cannot read properties of undefined (reading 'forwardRef')
+        at createSlot (vendor-radix-*.js)
+
+`manualChunks` in `vite.config.ts` had split React, Radix and the catch-all into a
+**three-way cycle between chunks**:
+
+    vendor-react -> vendor       (react-router imports @remix-run/router)
+    vendor       -> vendor-radix (cmdk imports @radix-ui/react-dialog)
+    vendor-radix -> vendor-react (every primitive imports React)
+
+ES modules in a cycle are entered before their imports finish initialising, so whichever
+chunk evaluated first saw `React` as `undefined`. Rollup does not warn about circular
+*chunk* imports and `vite build` exits 0. Fixed by collapsing that interdependent set into
+one `vendor` chunk — a chunk cannot cycle with itself — which costs nothing because the
+entry eagerly imported all of them anyway.
+
+**A second, separate bug surfaced while fixing the first.** The entry was statically
+importing `vendor-monaco`, so all **4.4 MB of Monaco was in the initial payload** despite
+`CodeExplorerPage` being correctly lazy. Cause: Vite's `__vitePreload` helper is a *virtual*
+module with no `node_modules/` path, so `packageNameFromId` returned `undefined`, and Rollup
+was free to place it — it put the helper inside `vendor-monaco`. The entry calls that helper
+for each lazy route, so it had to import the chunk to reach it. Pinning the helper to
+`vendor` cut the initial payload from ~5.97 MB to ~1.52 MB.
+
+**The lesson, and the guard.** A build that compiles is not a build that runs, and every
+gate this project had tested the source rather than the artifact.
+`frontend/scripts/check-bundle-boots.mjs` now evaluates the real built entry under jsdom and
+fails unless the app mounts. It runs in `npm run verify` and as a required CI step, and it
+takes an optional dist path so the artifact pulled out of the web image with `docker cp`
+— which bakes a different `VITE_API_URL` and so is not byte-identical — can be checked too.
+Both the container's bundle and a local build pass it.
 
 ### Worth knowing about what was built
 
