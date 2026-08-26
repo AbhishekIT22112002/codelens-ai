@@ -1,0 +1,145 @@
+# ==============================================================================
+# CodeLens AI — container image builds.
+#
+# BUILD ONLY. Nothing is pushed anywhere and no registry account is referenced,
+# because this repository does not have one. The point of this workflow is to
+# catch the class of breakage that unit tests cannot see: a Dockerfile that no
+# longer builds, a dependency that has no wheel for the image's Python, a
+# frontend `tsc -b` that fails only under NODE_ENV=production.
+#
+# The two contexts are NOT symmetrical, and this is the single most common way to
+# get this wrong:
+#
+#   backend   context: .          file: backend/Dockerfile
+#   frontend  context: ./frontend file: frontend/Dockerfile (implicit)
+#
+# The backend build context is the repository ROOT so the sibling `analyzer/` and
+# `ml/` packages can be pip-installed into the image. `docker build backend/`
+# fails. docker-compose.yml declares the same pair (`context: .` +
+# `dockerfile: backend/Dockerfile`).
+#
+# Layer caching uses the GitHub Actions cache backend (type=gha) with a distinct
+# scope per image, so the two builds never evict each other.
+# ==============================================================================
+
+name: Docker
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+concurrency:
+  group: docker-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # ----------------------------------------------------------------------------
+  # api / worker / beat all run this one image and differ only by `command`.
+  # It is the expensive build: two stages, the static-analysis toolchain, and
+  # semgrep + pip-audit each in their own virtualenv under /opt/tools.
+  # ----------------------------------------------------------------------------
+  backend:
+    name: backend image
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build codelens/backend
+        uses: docker/build-push-action@v6
+        with:
+          # Repository root — required so analyzer/ and ml/ are inside the
+          # context. See the header.
+          context: .
+          file: backend/Dockerfile
+          target: runtime
+          push: false
+          tags: codelens/backend:ci
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+
+  # ----------------------------------------------------------------------------
+  # The dashboard: node:22-alpine build stage, nginx:1.27-alpine runtime.
+  # VITE_API_URL is baked in at build time; /api/v1 is the same-origin default
+  # used when the SPA is served behind the nginx reverse proxy.
+  # ----------------------------------------------------------------------------
+  frontend:
+    name: frontend image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build codelens/web
+        uses: docker/build-push-action@v6
+        with:
+          # `file` is deliberately omitted: the action defaults it to
+          # `{context}/Dockerfile`. An explicit `file:` here would be ambiguous,
+          # because a relative path is resolved against the workspace and not
+          # against `context` — `frontend/Dockerfile` reads as if it were
+          # relative to the context, which would be wrong.
+          context: ./frontend
+          target: runtime
+          push: false
+          tags: codelens/web:ci
+          build-args: |
+            VITE_API_URL=/api/v1
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+# ==============================================================================
+# Publishing to GHCR
+#
+# To start pushing images to the GitHub Container Registry, in EACH job above:
+#
+#   1. Grant the job permission to write packages (workflow-level `permissions`
+#      is read-only on purpose, so add it per job):
+#
+#        permissions:
+#          contents: read
+#          packages: write
+#
+#   2. Log in before the build step, using the token GitHub already injects —
+#      no new secret is needed:
+#
+#        - name: Log in to GHCR
+#          uses: docker/login-action@v3
+#          with:
+#            registry: ghcr.io
+#            username: ${{ github.actor }}
+#            password: ${{ secrets.GITHUB_TOKEN }}
+#
+#   3. Flip `push: false` to `push: true` and replace the local `tags:` value
+#      with registry-qualified tags. `docker/metadata-action@v5` derives a sane
+#      set (branch, tag, sha) from the event:
+#
+#        - name: Image metadata
+#          id: meta
+#          uses: docker/metadata-action@v5
+#          with:
+#            images: ghcr.io/${{ github.repository }}/backend
+#            tags: |
+#              type=ref,event=branch
+#              type=semver,pattern={{version}}
+#              type=sha,format=long
+#
+#      then in the build step: `tags: ${{ steps.meta.outputs.tags }}` and
+#      `labels: ${{ steps.meta.outputs.labels }}`.
+#
+# Do not add a Docker Hub login: `codelens/backend:ci` above is a local tag for
+# the build, not a claim on a Docker Hub namespace.
+# ==============================================================================

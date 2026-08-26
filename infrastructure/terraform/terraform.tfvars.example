@@ -1,0 +1,208 @@
+# ==============================================================================
+# CodeLens AI — Terraform variables template.
+#
+#   cp terraform.tfvars.example terraform.tfvars
+#   $EDITOR terraform.tfvars
+#
+# terraform.tfvars is git-ignored at the repository root (*.tfvars). Keep it that
+# way: it names your account's domain and hosted zone. It holds no credentials —
+# every secret lives in AWS Secrets Manager, not here — but it is still yours.
+#
+# Only four variables have no default and must be set:
+#   aws_region, domain_name, qdrant_url, and (unless you pass
+#   acm_certificate_arn) route53_zone_id.
+#
+# Everything below that is shown at its default value, so you can delete any line
+# you do not want to change. Placeholders are marked <LIKE THIS>.
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# REQUIRED
+# ------------------------------------------------------------------------------
+
+# Any commercial region. Prefer one close to your Qdrant Cloud cluster: every
+# indexed symbol crosses this link twice, once to upsert and once to search.
+aws_region = "<REGION, e.g. us-east-1>"
+
+# The hostname the dashboard and API are served on. Everything user-facing is
+# derived from it, including GITHUB_OAUTH_REDIRECT_URI — which must match the
+# callback URL registered on your GitHub App EXACTLY.
+domain_name = "codelens.example.com"
+
+# Route 53 hosted zone that owns domain_name. Terraform uses it to DNS-validate a
+# new ACM certificate and to create the alias record.
+#   aws route53 list-hosted-zones --query 'HostedZones[].[Name,Id]' --output text
+# If your DNS lives elsewhere (Cloudflare, a registrar, a delegated zone), leave
+# this empty, request the certificate yourself, and instead set:
+#   acm_certificate_arn = "<ARN OF A VALIDATED CERTIFICATE IN THIS REGION>"
+#   create_dns_records  = false
+route53_zone_id = "<HOSTED ZONE ID>"
+
+# Your Qdrant Cloud cluster. Terraform does NOT create it — Qdrant Cloud is a
+# third-party SaaS with no AWS-native resource. Create a cluster in the Qdrant
+# Cloud console, then paste its HTTPS endpoint here and put its API key into the
+# codelens-<env>/qdrant-api-key secret after the first apply.
+qdrant_url = "https://<CLUSTER ID>.<REGION>.aws.cloud.qdrant.io:6333"
+
+# ------------------------------------------------------------------------------
+# Naming
+# ------------------------------------------------------------------------------
+
+# project     = "codelens"     # prefixes every resource name; also the ECR namespace
+# environment = "production"   # also becomes the ENVIRONMENT variable
+
+# ------------------------------------------------------------------------------
+# Images
+#
+# The default resolves to <the ECR repository this stack creates>:<image_tag>.
+# `latest` is fine for the first apply; pin a commit SHA for anything real, or a
+# task restart can silently change the running code.
+# ------------------------------------------------------------------------------
+
+# image_tag = "latest"
+# api_image = ""   # override to deploy from a registry outside this stack
+# web_image = ""
+
+# ARM64 is roughly 20% cheaper per vCPU-hour. Only switch it together with
+# `docker buildx --platform linux/arm64` for BOTH images.
+# cpu_architecture = "X86_64"
+
+# ------------------------------------------------------------------------------
+# Networking
+# ------------------------------------------------------------------------------
+
+# vpc_cidr                       = "10.40.0.0/16"
+# availability_zone_count        = 2
+# single_nat_gateway             = true    # false costs ~USD 32/month more per extra AZ
+# create_vpc_interface_endpoints = false   # usually MORE expensive than the NAT charges it saves
+# ingress_cidrs                  = ["0.0.0.0/0"]
+
+# ------------------------------------------------------------------------------
+# Sizing
+# ------------------------------------------------------------------------------
+
+# api = {
+#   cpu           = 512
+#   memory        = 1024
+#   desired_count = 2
+#   min_capacity  = 2
+#   max_capacity  = 6
+#   cpu_target    = 60
+# }
+
+# The expensive tier: cloning, parsing, static analysis and embedding.
+# use_fargate_spot is safe here — jobs are idempotent, hold a Redis lock, and are
+# re-queued by codelens.reap_stale_jobs when a task disappears mid-flight.
+# worker = {
+#   cpu                   = 1024
+#   memory                = 2048
+#   desired_count         = 1
+#   min_capacity          = 1
+#   max_capacity          = 4
+#   cpu_target            = 70
+#   ephemeral_storage_gib = 40
+#   concurrency           = 2
+#   use_fargate_spot      = false
+# }
+
+# beat = { cpu = 256, memory = 512 }                      # singleton, never scaled
+# web  = { cpu = 256, memory = 512, desired_count = 2 }
+
+# ------------------------------------------------------------------------------
+# PostgreSQL
+# ------------------------------------------------------------------------------
+
+# db_instance_class           = "db.t4g.micro"
+# db_multi_az                 = false   # true roughly doubles the instance cost
+# db_backup_retention_days    = 7
+# db_allocated_storage_gb     = 20
+# db_max_allocated_storage_gb = 100
+# database_pool_size          = 5       # x task count must stay under max_connections
+# database_max_overflow       = 10
+
+# ------------------------------------------------------------------------------
+# Redis
+# ------------------------------------------------------------------------------
+
+# redis_node_type          = "cache.t4g.micro"
+# redis_num_cache_clusters = 1           # 2+ enables automatic failover and Multi-AZ
+# redis_db_indexes         = { cache = 0, broker = 1, result_backend = 2 }
+
+# ------------------------------------------------------------------------------
+# GitHub App
+#
+# Leave github_app_id empty to deploy without GitHub. That is a SUPPORTED mode:
+# /github/* answers 503 github_not_configured and webhook deliveries are rejected,
+# while repositories connected from a public clone URL still index and analyse.
+#
+# The private key, webhook secret and OAuth client secret are NOT set here. They
+# go into Secrets Manager after the first apply — see the README.
+# ------------------------------------------------------------------------------
+
+# github_app_id    = "<NUMERIC APP ID>"
+# github_client_id = "<OAUTH CLIENT ID>"
+# github_api_url   = "https://api.github.com"   # or https://ghe.example.com/api/v3
+
+# ------------------------------------------------------------------------------
+# LLM and embeddings
+#
+# gemini is the intended hosted provider. Set GEMINI_API_KEY in Secrets Manager
+# after the first apply; until then the provider logs a warning and falls back to
+# the deterministic mock, which does not fail the analysis.
+#
+# EMBEDDING_DIMENSION must match the Qdrant collection's vector width, which
+# Qdrant fixes at creation. gemini text-embedding-004 is 768.
+# ------------------------------------------------------------------------------
+
+# llm_provider           = "gemini"
+# llm_model              = "gemini-2.0-flash"
+# llm_max_tokens         = 2048
+# llm_timeout_seconds    = 45
+# llm_cost_per_1k_input  = "0.0000375"
+# llm_cost_per_1k_output = "0.00015"
+# embedding_provider     = "gemini"
+# embedding_model        = "text-embedding-004"
+# embedding_dimension    = 768
+# qdrant_collection      = "codelens_symbols"
+
+# ------------------------------------------------------------------------------
+# Findings, limits, HTTP
+# ------------------------------------------------------------------------------
+
+# finding_confidence_threshold = "0.75"
+# max_inline_comments          = 10
+# min_severity_to_publish      = "medium"
+# rate_limit_per_minute        = 60
+# extra_cors_origins           = []      # https://<domain_name> is always allowed
+
+# ------------------------------------------------------------------------------
+# Observability
+#
+# prometheus and grafana are local-only compose profiles and are NOT provisioned.
+# Point OTLP at a managed collector instead; leaving it empty keeps
+# OTEL_ENABLED=false, which the telemetry layer no-ops cleanly.
+# ------------------------------------------------------------------------------
+
+# otel_exporter_otlp_endpoint = "<https://otlp.your-collector.example.com>"
+# log_level                   = "INFO"
+# log_retention_days          = 30
+# container_insights          = "disabled"
+# metrics_allowed_cidrs       = []       # empty = the ALB answers 403 for /metrics
+
+# ------------------------------------------------------------------------------
+# Operational safety
+# ------------------------------------------------------------------------------
+
+# enable_deletion_protection  = false    # set true once this stack matters
+# enable_execute_command      = false    # true allows `aws ecs execute-command` shells
+# secret_recovery_window_days = 7        # 0 if you expect to destroy and re-apply
+# expose_api_docs             = true     # false hides /docs, /redoc, /openapi.json
+
+# ------------------------------------------------------------------------------
+# Extra tags merged into every resource
+# ------------------------------------------------------------------------------
+
+# tags = {
+#   Owner      = "<TEAM OR EMAIL>"
+#   CostCenter = "<CODE>"
+# }

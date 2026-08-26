@@ -1,0 +1,158 @@
+# ==============================================================================
+# CodeLens AI — Dependabot configuration.
+#
+# Weekly, grouped, and low-noise on purpose. Minor and patch bumps are collapsed
+# into one PR per ecosystem so the queue stays reviewable; majors arrive
+# individually, because a major is a decision, not a chore.
+#
+# IMPORTANT — read before merging a Dependabot PR:
+#
+#   Dependency versions in this project are NORMATIVE. build-contract.md section
+#   14 pins them, and `backend/requirements.txt` says so at the top ("Do not
+#   float them"). A version bump is therefore a two-file change: the manifest AND
+#   docs/engineering/build-contract.md section 14. A Dependabot PR that updates
+#   only the manifest leaves the contract lying, so update both or close it.
+#
+#   `analyzer/` and `ml/` pin their dependencies in pyproject.toml and are
+#   deliberately NOT watched here. Those pins are the tree-sitter 0.23.2 /
+#   networkx 3.4.2 / xgboost 2.1.3 set the engine was verified against, including
+#   a tree-sitter API that changed shape between minor releases; they are bumped
+#   by hand, with the analyzer suite as the gate.
+#
+#   docker-compose.yml pins its own images (postgres:16-alpine, redis:7-alpine,
+#   qdrant/qdrant:v1.12.4, ...). Only Dockerfiles are watched below, so those
+#   pins are reviewed by hand too.
+# ==============================================================================
+
+version: 2
+
+updates:
+  # ----------------------------------------------------------------------------
+  # Backend Python. Picks up requirements.txt, requirements-dev.txt and
+  # requirements-analysis.txt. backend/pyproject.toml declares no [project]
+  # table (tooling config only), so there is nothing there to update.
+  # ----------------------------------------------------------------------------
+  - package-ecosystem: pip
+    directory: /backend
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Etc/UTC
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - python
+    commit-message:
+      prefix: "chore(deps)"
+      prefix-development: "chore(deps-dev)"
+    groups:
+      backend-minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+
+  # ----------------------------------------------------------------------------
+  # Dashboard npm packages, from frontend/package.json + package-lock.json.
+  # ----------------------------------------------------------------------------
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Etc/UTC
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - frontend
+    commit-message:
+      prefix: "chore(deps)"
+      prefix-development: "chore(deps-dev)"
+    groups:
+      frontend-minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+
+  # ----------------------------------------------------------------------------
+  # The actions used by .github/workflows/*.yml. These are pinned to major tags
+  # (actions/checkout@v4, ...), so in practice this only proposes major bumps —
+  # which is exactly when a workflow needs a human to look at it.
+  # ----------------------------------------------------------------------------
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Etc/UTC
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - ci
+    commit-message:
+      prefix: "chore(ci)"
+    groups:
+      actions-minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+
+  # ----------------------------------------------------------------------------
+  # Base images. Two entries because the two Dockerfiles live in two directories;
+  # the docker ecosystem scans Dockerfiles, not docker-compose.yml.
+  #   backend/Dockerfile   python:3.12-slim (builder + runtime)
+  #   frontend/Dockerfile  node:22-alpine, nginx:1.27-alpine
+  #
+  # A python:3.13-slim bump is NOT a rubber stamp: the contract's floor is 3.11
+  # and CI verifies on 3.11, so the image's interpreter moving forward has to be
+  # a conscious decision (and tree-sitter wheels have lagged new minors before).
+  # ----------------------------------------------------------------------------
+  - package-ecosystem: docker
+    directory: /backend
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Etc/UTC
+    open-pull-requests-limit: 3
+    labels:
+      - dependencies
+      - docker
+    commit-message:
+      prefix: "chore(docker)"
+    groups:
+      backend-images-minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: docker
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Etc/UTC
+    open-pull-requests-limit: 3
+    labels:
+      - dependencies
+      - docker
+    commit-message:
+      prefix: "chore(docker)"
+    groups:
+      frontend-images-minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch

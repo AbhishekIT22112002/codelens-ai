@@ -1,0 +1,412 @@
+# ==============================================================================
+# CodeLens AI — continuous integration.
+#
+# This workflow runs the SAME gates the Makefile defines. The Makefile is the
+# source of truth for how this project is linted, typechecked and tested; CI
+# re-runs those commands rather than reinventing them, so a green
+# `make lint typecheck test` on a laptop and a green CI run mean the same thing.
+#
+# Three deliberate differences from `make`:
+#
+#   1. `ruff format --check` is a SEPARATE gate from `ruff check`, and `make lint`
+#      only runs the latter. CI runs both. This is not pedantry: ml/ once carried
+#      5 unformatted files that no gate was catching precisely because of that
+#      gap.
+#   2. Python is 3.11, not the 3.12 the container runs. Build contract section 0
+#      requires all code to also run on 3.11, and every package pins that floor
+#      (`requires-python = ">=3.11"`, ruff `target-version = "py311"`, mypy
+#      `python_version = "3.11"`). CI is where the floor is actually enforced.
+#      Do not raise it.
+#   3. `alembic upgrade -> downgrade -> upgrade` gets its own job, because a
+#      migration that cannot be reversed is only discovered when you need it to
+#      be.
+#
+# Service containers: exactly ONE, postgres:16-alpine.
+# The backend suite needs PostgreSQL and nothing else — measured, not assumed:
+# 463 tests pass with REDIS_URL pointed at a dead port and QDRANT_URL empty,
+# because backend/tests/conftest.py pins LLM_PROVIDER=mock,
+# EMBEDDING_PROVIDER=hash, QDRANT_URL="", blank GitHub App credentials and
+# OTEL_ENABLED=false itself, and only `setdefault`s REDIS_URL. analyzer/ and ml/
+# need no services at all. Adding redis or qdrant here would be dead weight that
+# slows every run.
+# ==============================================================================
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A superseded run on the same branch or PR is wasted compute; cancel it.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # ----------------------------------------------------------------------------
+  # Python: backend + analyzer + ml. One job, one dependency install, and each
+  # gate as its own named step so a failure is legible from the job summary
+  # without opening the log.
+  # ----------------------------------------------------------------------------
+  python:
+    name: python (3.11)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: codelens
+          POSTGRES_PASSWORD: codelens
+          POSTGRES_DB: codelens
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U codelens -d codelens"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+          --health-start-period 20s
+
+    env:
+      # This override is MANDATORY. The default in backend/tests/conftest.py is
+      # port 55432, a workaround for native PostgreSQL 15 and 18 owning
+      # 5432/5433 on the maintainer's Windows machine. A runner has no such
+      # collision, so the service container above listens on the standard port.
+      #
+      # Getting this wrong is a SILENT failure, not an obvious one: conftest's
+      # db_engine fixture SKIPS the suite when PostgreSQL is unreachable (so the
+      # suite does not hard-fail on a laptop with no Docker), which would look
+      # like a green run with zero tests. The "test database is reachable" step
+      # below turns that skip back into a hard failure.
+      #
+      # conftest creates the codelens_test database itself; CI does not need to.
+      CODELENS_TEST_DATABASE_URL: postgresql+psycopg://codelens:codelens@localhost:5432/codelens_test
+      # Throwaway, and only ever used inside CI. conftest pins its own
+      # SECRET_KEY for the suite; this covers anything that imports
+      # app.core.config outside pytest.
+      SECRET_KEY: ci-throwaway-secret-key-not-used-outside-ci
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
+            backend/requirements-analysis.txt
+            analyzer/pyproject.toml
+            ml/pyproject.toml
+
+      - name: Install dependencies
+        # requirements-dev.txt already pulls in requirements.txt (its nested `-r`
+        # resolves relative to backend/); all three files are listed so the
+        # install is readable rather than clever. requirements-analysis.txt is
+        # the static-analysis toolchain the analyzer shells out to.
+        #
+        # `pip install -e analyzer -e ml` is what makes `codelens_analyzer` and
+        # `codelens_ml` importable without PYTHONPATH juggling. Neither package
+        # ships a py.typed marker, so mypy treats them as untyped installed
+        # packages and does not follow into their sources — the backend mypy gate
+        # stays clean at exactly 130 source files, verified.
+        #
+        # semgrep and pip-audit are deliberately NOT installed here. semgrep
+        # needs PyJWT 2.13 while the API pins 2.10.1, so backend/Dockerfile puts
+        # each in its own virtualenv under /opt/tools, and the security job below
+        # does the same. Never `pip install semgrep` alongside the API
+        # dependencies, and do not move them into requirements.txt.
+        run: |
+          python -m pip install --upgrade pip
+          pip install \
+            -r backend/requirements.txt \
+            -r backend/requirements-dev.txt \
+            -r backend/requirements-analysis.txt
+          pip install -e analyzer -e ml
+
+      - name: ruff check (backend, analyzer, ml)
+        # Same paths `make lint` uses. Run from each package root so each picks up
+        # its own [tool.ruff] table.
+        run: |
+          (cd backend  && ruff check app tests)
+          (cd analyzer && ruff check codelens_analyzer tests)
+          (cd ml       && ruff check codelens_ml tests)
+
+      - name: ruff format --check (backend, analyzer, ml)
+        # The gate `make lint` does not run. Keep it.
+        run: |
+          (cd backend  && ruff format --check app tests)
+          (cd analyzer && ruff format --check codelens_analyzer tests)
+          (cd ml       && ruff format --check codelens_ml tests)
+
+      - name: mypy (backend/app, analyzer/codelens_analyzer, ml/codelens_ml)
+        # Run from each package root so each picks up its own [tool.mypy] table —
+        # the analyzer's pins `platform = "linux"`, which is what keeps
+        # os.killpg / signal.SIGKILL from being reported as missing.
+        run: |
+          (cd backend  && mypy app)
+          (cd analyzer && mypy codelens_analyzer)
+          (cd ml       && mypy codelens_ml)
+
+      - name: Verify the test database is reachable
+        # Converts conftest's deliberate "skip when PostgreSQL is unreachable"
+        # into a hard failure here, where an unreachable database means CI is
+        # misconfigured rather than that a developer has no Docker running.
+        run: |
+          python -c "import os; from sqlalchemy import create_engine, text; from sqlalchemy.engine import make_url; url = make_url(os.environ['CODELENS_TEST_DATABASE_URL']).set(database='postgres'); print(create_engine(url, isolation_level='AUTOCOMMIT').connect().execute(text('select version()')).scalar())"
+
+      - name: pytest (backend, analyzer, ml)
+        run: |
+          (cd backend  && pytest -q)
+          (cd analyzer && pytest -q)
+          (cd ml       && pytest -q)
+
+  # ----------------------------------------------------------------------------
+  # Frontend. Node 22 to match frontend/Dockerfile (node:22-alpine);
+  # package.json declares engines.node >= 20.11.0, so 22 satisfies it and matches
+  # the image the dashboard is actually built in.
+  #
+  # Every step calls a script package.json already defines, so CI and a
+  # developer's local run cannot drift:
+  #   lint      -> eslint .
+  #   typecheck -> tsc --noEmit on BOTH tsconfig.app.json and tsconfig.node.json
+  #   test      -> vitest run
+  #   build     -> tsc -b && vite build
+  # ----------------------------------------------------------------------------
+  frontend:
+    name: frontend (node 22)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: npm ci
+        run: npm ci
+
+      - name: Lint
+        # `npm run lint` is `eslint .` with no --max-warnings, so it exits 0 on
+        # warnings. There are currently 4, all react-refresh/only-export-components
+        # in shadcn-style primitives that export a variants helper beside the
+        # component — that is the idiom, not a defect. Do NOT add
+        # `--max-warnings 0`: it would turn CI red on day one over a stylistic
+        # rule nobody has agreed to enforce.
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm run test
+
+      - name: Build
+        run: npm run build
+
+      - name: Upload the built bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          # Artifact paths are relative to the WORKSPACE, not to this job's
+          # working-directory, so it is `frontend/dist`, not `dist`.
+          path: frontend/dist
+          if-no-files-found: error
+          retention-days: 7
+
+  # ----------------------------------------------------------------------------
+  # Migrations must be reversible. The service container is fresh, so the
+  # database starts empty: upgrade -> downgrade to base -> upgrade again.
+  # ----------------------------------------------------------------------------
+  migrations:
+    name: migrations (up / down / up)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: codelens
+          POSTGRES_PASSWORD: codelens
+          POSTGRES_DB: codelens
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U codelens -d codelens"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+          --health-start-period 20s
+
+    env:
+      # backend/alembic/env.py takes the URL from app.core.config.settings and
+      # lets ALEMBIC_DATABASE_URL override it — which is exactly this case. Both
+      # are set so the run is correct whichever one wins. Note the standard port:
+      # the 55432 in .env is a local-machine workaround, not a project default.
+      ALEMBIC_DATABASE_URL: postgresql+psycopg://codelens:codelens@localhost:5432/codelens
+      DATABASE_URL: postgresql+psycopg://codelens:codelens@localhost:5432/codelens
+      SECRET_KEY: ci-throwaway-secret-key-not-used-outside-ci
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      # codelens_analyzer is a sibling package, not installed into the backend.
+      # pytest gets away without this because conftest.py puts analyzer/ on
+      # sys.path itself, but a direct alembic / uvicorn / `python -m app...`
+      # invocation does not — without it /health/ready reports the analyzer
+      # unavailable and answers 503.
+      PYTHONPATH: ${{ github.workspace }}/analyzer
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install runtime dependencies
+        # Runtime only: alembic/env.py imports app.core.config and app.models,
+        # neither of which imports codelens_analyzer, so the test and
+        # static-analysis toolchains are not needed here.
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt
+
+      - name: alembic upgrade head
+        working-directory: backend
+        run: alembic upgrade head
+
+      - name: alembic downgrade base
+        working-directory: backend
+        run: alembic downgrade base
+
+      - name: alembic upgrade head (again)
+        working-directory: backend
+        run: alembic upgrade head
+
+  # ----------------------------------------------------------------------------
+  # Dependency advisories.
+  #
+  # continue-on-error: true ON PURPOSE, and this comment exists so the choice is
+  # not mistaken for an oversight. A CVE published overnight against a transitive
+  # dependency has nothing to do with whichever PR happens to be open when it
+  # lands, and blocking that PR teaches people to ignore red checks. This job
+  # SURFACES advisories; it is not a merge gate, and it is deliberately absent
+  # from the `ci` gate's `needs`. Making it blocking is a policy decision, not a
+  # bug fix.
+  #
+  # Expect amber from the first run: `npm audit --audit-level=high` currently
+  # reports advisories against vite and vitest — build and test tooling, not code
+  # shipped in the browser bundle.
+  # ----------------------------------------------------------------------------
+  security:
+    name: security advisories (advisory only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install pip-audit into its own virtualenv
+        # Isolated from the API dependencies, the same way backend/Dockerfile
+        # does it under /opt/tools. pip-audit and semgrep pin transitive versions
+        # that conflict with the application's own (semgrep needs PyJWT 2.13, the
+        # API pins 2.10.1), so they must never share an environment with it. Same
+        # pin as the Dockerfile; pip-audit queries the advisory database over the
+        # network, so pinning the tool does not stale the data.
+        run: |
+          python -m venv /tmp/pip-audit-venv
+          /tmp/pip-audit-venv/bin/pip install --quiet --upgrade pip
+          /tmp/pip-audit-venv/bin/pip install --quiet "pip-audit==2.10.1"
+          /tmp/pip-audit-venv/bin/pip-audit --version
+
+      - name: pip-audit (backend requirements)
+        # requirements.txt is what the production image runs, and
+        # requirements-analysis.txt is installed into that same image.
+        # requirements-dev.txt is test tooling that never ships, so it is
+        # deliberately out of scope.
+        run: |
+          /tmp/pip-audit-venv/bin/pip-audit \
+            --progress-spinner off \
+            --requirement backend/requirements.txt
+          /tmp/pip-audit-venv/bin/pip-audit \
+            --progress-spinner off \
+            --requirement backend/requirements-analysis.txt
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: npm audit
+        # Reads package-lock.json directly, so no `npm ci` is needed.
+        working-directory: frontend
+        run: npm audit --audit-level=high
+
+  # ----------------------------------------------------------------------------
+  # The single required check. Point branch protection at "ci" and nothing else:
+  # it fails if any real gate failed, and it keeps working as jobs are added or
+  # renamed above. `security` is excluded on purpose — see its comment.
+  # ----------------------------------------------------------------------------
+  ci:
+    name: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [python, frontend, migrations]
+    # Runs on success and on failure, but not when the run was cancelled. Without
+    # this the gate would be skipped whenever a dependency failed, leaving the
+    # required check unreported instead of red.
+    if: ${{ !cancelled() }}
+
+    steps:
+      - name: Report and gate
+        env:
+          PYTHON_RESULT: ${{ needs.python.result }}
+          FRONTEND_RESULT: ${{ needs.frontend.result }}
+          MIGRATIONS_RESULT: ${{ needs.migrations.result }}
+        run: |
+          echo "python     : ${PYTHON_RESULT}"
+          echo "frontend   : ${FRONTEND_RESULT}"
+          echo "migrations : ${MIGRATIONS_RESULT}"
+          failed=0
+          for result in "${PYTHON_RESULT}" "${FRONTEND_RESULT}" "${MIGRATIONS_RESULT}"; do
+            if [ "${result}" != "success" ]; then
+              failed=1
+            fi
+          done
+          if [ "${failed}" -ne 0 ]; then
+            echo "::error::At least one required gate did not succeed."
+            exit 1
+          fi
+          echo "All required gates passed."
