@@ -1,6 +1,6 @@
 # CodeLens AI — Build Status / Handoff
 
-**Last updated:** 2026-08-25 (session 3 — backend done, frontend part-built)
+**Last updated:** 2026-08-26 (session 4 — frontend done, Python gates fixed; CI/terraform/README in flight)
 **Read this first** when resuming. Then read `build-contract.md` — it is the normative spec
 that every agent codes against.
 
@@ -8,10 +8,13 @@ that every agent codes against.
 
 ## TL;DR — where we are
 
-The foundation, the docs and the **whole code-intelligence engine** are done and **verified
-against real infrastructure**. The backend services, the API layer and the whole frontend are
-not written yet. Four prepared workflow scripts are sitting in
-`docs/engineering/workflows/` ready to run.
+**Everything except CI, Terraform and the README is built and verified.** The analyzer
+engine, the whole backend, and the whole frontend are done, and every gate has been run by
+hand rather than taken from an agent's report. `06-ci-terraform-readme.js` is the last
+workflow, and it is running or done — check `.github/`, `infrastructure/terraform/` and
+`README.md` before assuming otherwise.
+
+The one thing left after that is a final read-through: nothing is known to be broken.
 
 | Area | State |
 |---|---|
@@ -20,7 +23,7 @@ not written yet. Four prepared workflow scripts are sitting in
 | Root scaffolding, docker-compose, Dockerfiles, nginx, Prometheus/Grafana | ✅ Done |
 | `backend/app/core` (config, db, security, logging, errors, celery, metrics, rate limit) | ✅ Done |
 | `backend/app/models` — 19 tables | ✅ Done, **verified against live PostgreSQL** |
-| `backend/app/schemas` — 73 exports | ✅ Done |
+| `backend/app/schemas` — **76** exports | ✅ Done |
 | `ml/codelens_ml` — full package | ✅ Done |
 | `frontend/` build scaffold (vite, tailwind, tsconfig, index.css, lib/*) | ✅ Done, `npm install` OK (484 pkgs) |
 | `analyzer/` engine | ✅ **Done** — 48 modules, 5 test modules, **205 passed / 6 skipped** |
@@ -33,10 +36,11 @@ not written yet. Four prepared workflow scripts are sitting in
 | Backend tests — 15 modules | ✅ **463 passed**, mypy clean over 130 files |
 | `backend/alembic` migrations | ✅ `0001_initial` — re-verified 2026-08-26: upgrade→downgrade→upgrade round-trips (20→1→20 tables), and `--autogenerate` produces an empty diff, so it matches the models exactly |
 | `frontend/src` design system — 27 primitives | ✅ Done, typecheck + 15 tests green |
-| `frontend/src` API layer | 🟡 2 of 15 files — see "Resuming the frontend" |
-| `frontend/src` shell, routing, hooks, all features | ❌ Not started |
-| CI, terraform, README | ❌ Not started — no workflow written yet |
+| `frontend/src` API layer | ✅ All 15 — the 13 missing files landed in `fb7f15c` |
+| `frontend/src` shell, routing, hooks, all features | ✅ Done — 119 files, **147 tests**, typecheck + eslint + production build all green (`bf6b6bc`) |
+| CI, terraform, README | 🟡 `06-ci-terraform-readme.js` written (`aec273d`) and launched — verify its output |
 | Analyzer lint/format debt | ✅ Cleared in `1dae35d` — re-verified: `ruff check` passes, 57 files formatted |
+| **`make lint` / `make typecheck` across all 4 packages** | ✅ Green as of 2026-08-26 — both were red for ml/ and analyzer/; see "The gates nobody had run" |
 
 ---
 
@@ -78,7 +82,8 @@ These were checked by actually running them, not assumed:
 
 - **Database:** `Base.metadata.create_all()` against PostgreSQL 16 produces
   **19 tables, 295 columns, 48 indexes, 36 FKs, 15 unique constraints.** `app.models` exports
-  46 names, `app.schemas` exports 73, `app.core.config.settings` loads.
+  **50** names, `app.schemas` exports **76**, `app.core.config.settings` loads. (The 46/73
+  figures carried in two earlier handoffs had drifted — re-measure rather than quote.)
 - **tree-sitter 0.23.2 API** (all four grammars load): `Language(tsp.language())`,
   `Parser(L)`, `Query(L, src).captures(root)` returns `dict[str, list[Node]]`,
   `node.text` is **bytes**, `root.has_error` is a **property**, `QueryCursor` does **not**
@@ -111,7 +116,7 @@ These were checked by actually running them, not assumed:
 
 ---
 
-## Analyzer — complete, with known lint debt
+## Analyzer — complete
 
 The engine is finished and green: **48 modules**, 5 test modules,
 **205 passed / 6 skipped** on Python 3.11. `git/history.py`, all six static-analysis
@@ -158,14 +163,76 @@ coverage debt rather than a correctness gap.
 Run these in order. Each script is self-contained and re-reads the contract.
 
 ```
-1. Analyzer                 DONE (1efc568, lint cleared in 1dae35d)
-2. Backend services         03-backend-services.js  PARTIAL — see "Resuming workflow 03"
-3. API layer + alembic      docs/engineering/workflows/04-api-layer.js   (never run)
-4. Frontend                 docs/engineering/workflows/05-frontend.js    (never run)
-5. CI, terraform, README    — workflow not written yet
-   (alembic + seed.py are inside 04, not here)
-6. Verification & repair pass
+1. Analyzer                 DONE  1efc568, lint cleared in 1dae35d
+2. Backend services         DONE  03-backend-services.js + 03b-backend-completion.js (27f640b)
+3. API layer + alembic      DONE  04-api-layer.js -> 4b9f0f1  (alembic + seed.py are in here)
+4. Frontend                 DONE  05-frontend.js stopped mid-wave-1; finished by
+                                  05b-frontend-completion.js (38018ed) -> fb7f15c, bf6b6bc
+5. CI, terraform, README    06-ci-terraform-readme.js (aec273d) — LAUNCHED, verify its output
+6. Verification & repair pass   — largely done as it went; see below
 ```
+
+**Do not re-run 02, 03, 04 or 05.** Each would overwrite finished work. `05b` is safe to
+re-read as the worked example of trimming a killed script, alongside `03b`.
+
+### Step 6 — what has already been verified
+
+Rather than a single pass at the end, each gate was run as the work landed. As of
+2026-08-26 every one of these was executed by hand, not reported by an agent:
+
+| Gate | Result |
+|---|---|
+| `backend` pytest | 463 passed |
+| `analyzer` pytest | 205 passed, 6 skipped |
+| `ml` pytest | 48 passed |
+| `frontend` vitest | **147 passed** across 8 files |
+| `ruff check` × 3 packages | clean |
+| `ruff format --check` × 3 | clean — 145 / 57 / 10 files |
+| `mypy` × 3 packages | clean — 130 / 50 / 8 files |
+| `npm run typecheck` | clean on both tsconfigs |
+| `npm run lint` | 0 errors (4 pre-existing warnings, see below) |
+| `npm run build` | succeeds in ~52s, correctly code-split |
+| alembic up/down/up | round-trips 20 -> 1 -> 20 tables |
+| alembic `--autogenerate` | empty diff, so the migration matches the models |
+
+What is left for a final pass is a **read-through**, not a repair: nothing is known to be
+broken.
+
+## The gates nobody had run
+
+`make lint` and `make typecheck` cover four packages. Before 2026-08-26 only the backend
+half had ever been executed, and **both gates were red** — which would have made CI fail on
+its first run. Fixed in `a87d319` and `60d0786`; the detail is in those commit messages, but
+the transferable lessons:
+
+1. **`analyzer/` had no `[tool.mypy]` section at all**, so mypy ran under bare defaults and
+   reported 18 errors. Half were configuration artefacts — networkx ships no stubs, and the
+   process-tree kill helpers branch on `os.name`, which mypy cannot narrow the way it
+   narrows `sys.platform`, so a Windows run flags POSIX calls that are unreachable there.
+   The config now pins `platform = "linux"`, the deployment target, so local and CI agree.
+2. **Nine were real type errors**, including a signature that contradicted its own
+   docstring and a guard on the wrong variable. A package with no type-checker config is
+   not a package that type-checks.
+3. **ml/'s ruff debt was config drift, not code debt.** backend/ deliberately ignores
+   UP038; ml/ did not, so 8 of its 11 errors were a pattern the project had already decided
+   to keep. Before "fixing" lint findings in one package, diff its config against its
+   siblings.
+4. **`ruff format --check` is a separate gate from `ruff check`, and `make lint` only runs
+   the latter.** That gap is exactly why ml/ carried 5 unformatted files nobody saw. CI runs
+   both.
+5. **ml/ declared `requires-python = ">=3.12"`** while the contract requires 3.11, so
+   `pip install -e ml` — which `make install` runs — failed outright on the mandated
+   interpreter. All three packages now pin the 3.11 floor in `requires-python`, ruff's
+   `target-version` and mypy's `python_version`, so 3.12-only syntax is rejected locally
+   instead of in CI.
+
+### The 4 frontend eslint warnings are deliberate
+
+`npm run lint` is `eslint .` with no `--max-warnings`, so it exits 0. The four
+`react-refresh/only-export-components` warnings are in `sheet.tsx`, `tabs.tsx` and
+`toast.tsx`, which export a variants helper beside the component — the shadcn idiom. **Do
+not add `--max-warnings 0`**: it would turn CI red over a style nobody has agreed to
+enforce.
 
 ## Backend — complete and verified
 
@@ -250,40 +317,66 @@ type against the real wire format rather than prose.
 
 ---
 
-## Resuming the frontend
+## Frontend — complete and verified
 
-`05-frontend.js` was **stopped deliberately** part-way through wave 1, not killed by a
-failure. Its three agents (`ui-primitives-1`, `ui-primitives-2`, `api-layer`) all started
-and **none recorded a result**, so nothing they wrote was ever self-verified by its author.
-I verified it instead — `tsc --noEmit` clean on both tsconfigs, vitest 15/15, eslint 0
-errors — and committed it as `1ae9142`.
+`05-frontend.js` was **stopped deliberately** part-way through wave 1. Its three agents all
+started and none recorded a result, so nothing they wrote was self-verified by its author.
+Two of them had in fact finished (all 27 UI primitives); `api-layer` had written only 2 of
+its 15 files.
 
-State of wave 1:
+The recovery was the same shape as `03b`: **check what the killed agents actually left on
+disk, verify it yourself, then run only what never started.**
+`05b-frontend-completion.js` (`38018ed`) dropped both UI agents, cut `api-layer` to its 13
+remaining files and told it to read the two that had landed rather than regenerate them,
+and ran waves 2 and 3 byte-identical. 9 agents, 0 errors, ~2h, peak concurrency 3.
 
-| Agent | Assigned | Delivered | Verdict |
-|---|---|---|---|
-| `ui-primitives-1` | 14 components | all 14 | complete |
-| `ui-primitives-2` | 13 components | all 13 | complete |
-| `api-layer` | 15 files | **2** | `types/index.ts`, `api/endpoints.ts` only |
+Delivered: **119 assigned files, all of them.** A set-difference of assigned against on-disk
+is empty, and the only files on disk it does not cover are the pre-existing primitives, the
+`lib/` helpers, `types/index.ts` and `api/endpoints.ts`.
 
-A set-difference of assigned vs on-disk components came back empty both ways, so the two UI
-agents genuinely finished — they were only killed before their reporting step.
+| Gate | Result |
+|---|---|
+| `npm run typecheck` | clean on `tsconfig.app.json` and `tsconfig.node.json` |
+| `npm run lint` | 0 errors, 4 pre-existing warnings |
+| `npm run test` | **147 passed** across 8 files |
+| `npm run build` | succeeds in ~52s |
 
-**The 13 api-layer files still missing:** `client.ts`, `auth.ts`, `repositories.ts`,
-`analysis.ts`, `pullRequests.ts`, `graph.ts`, `search.ts`, `impact.ts`, `assistant.ts`,
-`github.ts`, `index.ts`, `app/query-client.ts`, `app/query-keys.ts`. The two that landed
-end cleanly and typecheck, so build on them rather than regenerating.
+The build is the useful check, because it proves the code-splitting is real: Monaco
+(4.4 MB), `@xyflow/react` and recharts all land in lazy chunks, and `ArchitecturePage`,
+`CodeExplorerPage` and `AssistantPage` each get their own, leaving the initial bundle at
+329 kB — 90 kB gzipped.
 
-**Do NOT re-run `05-frontend.js` as-is** — wave 1 would rewrite 29 finished files. Trim it
-the way `03b-backend-completion.js` was trimmed: drop `ui1`/`ui2`, cut `apiLayer` down to
-the 13 remaining files, then run waves 2 and 3 unchanged. Keep the thunk form so
-`parallel()` stays a real barrier, and peak concurrency at or below 5.
+### Worth knowing about what was built
 
-One agent left a scratch `frontend/tsconfig.uicheck.json` behind (it typechecked its own 14
-files in isolation while siblings were still writing). Removed. Worth a glance for similar
-leftovers after any killed run — the cleanup step is the one that does not happen.
+- **`components/common/Markdown.tsx` is the trust boundary for model output.** It renders
+  `AssistantResponse.answer`, `Message.content`, `PRAnalysis.summary_markdown` and
+  `Finding.explanation`, any of which may quote an untrusted pull request. It never uses
+  `dangerouslySetInnerHTML` — both matches in the tree are comments saying so — and builds
+  React elements instead, so raw HTML renders as literal text. It also allowlists link
+  schemes, rejecting `javascript:`, `data:` and entity-encoded variants
+  (`&#106;avascript:`) and showing the reason in a `title` rather than hiding the link. If
+  you touch this file, keep those properties and keep its tests.
+- **`api/client.ts` exports `AUTH_STORAGE_KEY` (`"codelens-auth"`) and the persisted
+  envelope shape on purpose.** The request interceptor reads the bearer token straight out
+  of localStorage rather than importing the Zustand store, because importing it would be a
+  circular import. That makes the key and the shape a contract between `client.ts` and
+  `stores/authStore.ts` — do not rename either side alone.
+- `JOB_STREAM_STALL_TIMEOUT_MS` is 75s, just above the server's ~60s SSE heartbeat, so a
+  dropped connection is distinguishable from a quiet job.
+- The 15 hardcoded hex colours in `lib/constants.ts` are GitHub linguist **language**
+  colours. They are identity, not theme — a developer recognises Python by that specific
+  blue — so they are deliberately exempt from the no-hardcoded-colour rule.
+- No TODOs, no placeholders, and no `any` in the whole of `frontend/src`.
 
----
+### Line endings in the working copy
+
+Some agents wrote CRLF files directly. `.gitattributes` has `* text=auto eol=lf`, so the
+**index is pure LF** (verified: 0 CR bytes in every committed blob) and a fresh clone gets
+LF. But ~19 frontend files plus the 20 ADRs and `.env.example`, which predate this session,
+still hold CRLF in this working copy, and `git checkout-index -f -a` will not rewrite them
+because git's stat cache considers them current. This affects nothing — `git status` is
+clean, the Python formatters pass, and the frontend has no format gate — so it was left
+alone rather than churned. Do not read it as a bug.
 
 ## Notes carried forward from completed agents
 
