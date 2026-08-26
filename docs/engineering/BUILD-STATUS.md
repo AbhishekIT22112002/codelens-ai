@@ -31,7 +31,7 @@ not written yet. Four prepared workflow scripts are sitting in
 | `backend/app/api` — 12 route modules, 42 endpoints | ✅ Done |
 | `backend/app/main.py`, alembic, `app/scripts/seed.py` | ✅ Done |
 | Backend tests — 15 modules | ✅ **463 passed**, mypy clean over 130 files |
-| `backend/alembic` migrations | ❌ Not started |
+| `backend/alembic` migrations | ✅ `0001_initial` — re-verified 2026-08-26: upgrade→downgrade→upgrade round-trips (20→1→20 tables), and `--autogenerate` produces an empty diff, so it matches the models exactly |
 | `frontend/src` design system — 27 primitives | ✅ Done, typecheck + 15 tests green |
 | `frontend/src` API layer | 🟡 2 of 15 files — see "Resuming the frontend" |
 | `frontend/src` shell, routing, hooks, all features | ❌ Not started |
