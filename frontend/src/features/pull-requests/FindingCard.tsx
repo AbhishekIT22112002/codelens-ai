@@ -37,7 +37,6 @@ import {
   CircleSlash,
   ExternalLink,
   FileCode,
-  Github,
   Lightbulb,
   ListChecks,
   Quote,
@@ -46,6 +45,7 @@ import {
   Wrench,
   type LucideIcon,
 } from "lucide-react";
+import { GithubMark } from "@/components/common/GithubMark";
 import * as React from "react";
 import { Link } from "react-router-dom";
 
@@ -366,7 +366,7 @@ export function FindingCard({
                 rel="noreferrer noopener"
                 className="flex items-center gap-1 rounded text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <Github className="size-3.5" aria-hidden="true" />
+                <GithubMark className="size-3.5" aria-hidden="true" />
                 View on GitHub
                 <ExternalLink className="size-3" aria-hidden="true" />
               </a>

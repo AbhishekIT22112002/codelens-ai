@@ -22,7 +22,8 @@
  * back empty); this component decides *what it says*.
  */
 
-import { AlertTriangle, ExternalLink, Github, Link2, Loader2 } from "lucide-react";
+import { AlertTriangle, ExternalLink, Link2, Loader2 } from "lucide-react";
+import { GithubMark } from "@/components/common/GithubMark";
 import * as React from "react";
 
 import { ApiRequestError } from "@/api/client";
@@ -83,7 +84,7 @@ export function InstallationBanner({
         aria-busy
         aria-label="Checking the GitHub App"
       >
-        <Github aria-hidden />
+        <GithubMark aria-hidden />
         <Skeleton className="h-4 w-56" />
         {compact ? null : <Skeleton className="h-3 w-full max-w-md" />}
       </Alert>
@@ -162,7 +163,7 @@ export function InstallationBanner({
 
   return (
     <Alert role="note" className={className}>
-      <Github aria-hidden />
+      <GithubMark aria-hidden />
       <AlertTitle>Install the CodeLens GitHub App</AlertTitle>
       <AlertDescription className="space-y-3">
         <p>
@@ -192,7 +193,7 @@ export function InstallationBanner({
             {url === undefined ? (
               <Loader2 className="animate-spin" aria-hidden />
             ) : (
-              <Github aria-hidden />
+              <GithubMark aria-hidden />
             )}
             Install on GitHub
             <ExternalLink aria-hidden />

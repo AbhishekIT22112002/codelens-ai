@@ -31,7 +31,6 @@
 import {
   AlertTriangle,
   CheckCircle2,
-  Github,
   Info,
   Link2,
   Lock,
@@ -39,6 +38,7 @@ import {
   RefreshCw,
   Search,
 } from "lucide-react";
+import { GithubMark } from "@/components/common/GithubMark";
 import * as React from "react";
 
 import { LanguageDot } from "@/components/common/LanguageDot";
@@ -321,7 +321,7 @@ function InstallationTab({
                 GitHub account
               </span>
               <div className="flex h-9 items-center gap-2 rounded-md border border-input bg-muted/40 px-3 text-sm">
-                <Github className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                <GithubMark className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 <span className="truncate">{selected.account_login}</span>
                 <span className="ml-auto shrink-0 text-xs text-muted-foreground">
                   {selected.account_type}
@@ -567,7 +567,7 @@ function ManualTab({
         >
           {parsed.kind === "full_name" ? (
             <>
-              <Github className="mt-px size-3.5 shrink-0" aria-hidden />
+              <GithubMark className="mt-px size-3.5 shrink-0" aria-hidden />
               <span>
                 <span className="font-mono text-foreground">{parsed.full_name}</span> — {parsed.note}
               </span>
@@ -706,7 +706,7 @@ export function ConnectRepositoryDialog({
           >
             <TabsList variant="underline">
               <TabsTrigger value="installation">
-                <Github aria-hidden />
+                <GithubMark aria-hidden />
                 From GitHub
               </TabsTrigger>
               <TabsTrigger value="manual">

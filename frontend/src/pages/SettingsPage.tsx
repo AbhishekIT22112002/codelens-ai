@@ -30,7 +30,6 @@ import {
   Building2,
   CheckCircle2,
   ExternalLink,
-  Github,
   Monitor,
   Moon,
   PanelLeft,
@@ -41,6 +40,7 @@ import {
   UserRound,
   type LucideIcon,
 } from "lucide-react";
+import { GithubMark } from "@/components/common/GithubMark";
 import * as React from "react";
 import { Link } from "react-router-dom";
 
@@ -417,7 +417,7 @@ export default function SettingsPage(): React.JSX.Element {
 
       {/* Installations ---------------------------------------------------- */}
       <Section
-        icon={Github}
+        icon={GithubMark}
         title="GitHub App installations"
         description="Syncing re-reads an installation's repository list and updates what CodeLens tracks."
         action={
@@ -429,7 +429,7 @@ export default function SettingsPage(): React.JSX.Element {
               install.mutate();
             }}
           >
-            <Github aria-hidden="true" />
+            <GithubMark aria-hidden="true" />
             Install
           </Button>
         }
@@ -473,7 +473,7 @@ export default function SettingsPage(): React.JSX.Element {
               {installations.length === 0 ? (
                 <TableEmpty
                   colSpan={5}
-                  icon={<Github aria-hidden="true" />}
+                  icon={<GithubMark aria-hidden="true" />}
                   action={
                     <Button
                       size="sm"

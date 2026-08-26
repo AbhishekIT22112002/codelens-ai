@@ -35,7 +35,7 @@ import {
   XAxis,
   YAxis,
   ZAxis,
-  type TooltipProps,
+  type TooltipContentProps,
 } from "recharts";
 
 import { EmptyState } from "@/components/common/EmptyState";
@@ -149,7 +149,7 @@ function axisMax(max: number): number {
 function HotspotTooltip({
   active,
   payload,
-}: TooltipProps<number, string>): React.JSX.Element | null {
+}: TooltipContentProps): React.JSX.Element | null {
   // Recharts types the injected payload loosely; the row it carries is our own point.
   const point = payload?.[0]?.payload as ScatterPoint | undefined;
   if (active !== true || point === undefined) {
@@ -319,7 +319,7 @@ export function HotspotScatter({
                     strokeDasharray="2 4"
                   />
 
-                  <Tooltip content={<HotspotTooltip />} cursor={{ stroke: TOKENS.grid }} />
+                  <Tooltip content={HotspotTooltip} cursor={{ stroke: TOKENS.grid }} />
                   <Scatter
                     data={layout.points}
                     name="Files"

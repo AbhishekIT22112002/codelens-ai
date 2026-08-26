@@ -31,7 +31,7 @@ import {
   Tooltip,
   XAxis,
   YAxis,
-  type TooltipProps,
+  type TooltipContentProps,
 } from "recharts";
 
 import { EmptyState } from "@/components/common/EmptyState";
@@ -109,7 +109,7 @@ function riskDelta(points: readonly TrendPoint[]): number | null {
 /* Tooltip                                                                    */
 /* -------------------------------------------------------------------------- */
 
-function TrendTooltip({ active, payload }: TooltipProps<number, string>): React.JSX.Element | null {
+function TrendTooltip({ active, payload }: TooltipContentProps): React.JSX.Element | null {
   // Recharts types the injected payload loosely; the row it carries is our own point.
   const point = payload?.[0]?.payload as TrendPoint | undefined;
   if (active !== true || point === undefined) {
@@ -282,7 +282,7 @@ export function RiskTrendChart({
                     fontSize: 10,
                   }}
                 />
-                <Tooltip content={<TrendTooltip />} cursor={{ stroke: TOKENS.grid }} />
+                <Tooltip content={TrendTooltip} cursor={{ stroke: TOKENS.grid }} />
                 {showHealth ? (
                   <Line
                     type="monotone"

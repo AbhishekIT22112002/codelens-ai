@@ -34,7 +34,8 @@
  */
 
 import { useMutation } from "@tanstack/react-query";
-import { AlertTriangle, ArrowRight, Eye, EyeOff, Github, Loader2 } from "lucide-react";
+import { AlertTriangle, ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react";
+import { GithubMark } from "@/components/common/GithubMark";
 import * as React from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 
@@ -340,7 +341,7 @@ export default function LoginPage(): React.JSX.Element {
             disabled={busy}
             onClick={handleGitHub}
           >
-            <Github aria-hidden="true" />
+            <GithubMark aria-hidden="true" />
             Continue with GitHub
           </Button>
           <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
