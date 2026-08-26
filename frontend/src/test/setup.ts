@@ -29,6 +29,9 @@ class ResizeObserverStub implements ResizeObserver {
 class IntersectionObserverStub implements IntersectionObserver {
   readonly root: Element | Document | null = null;
   readonly rootMargin: string = "0px";
+  // Added to the DOM spec (and to TypeScript's lib) after this stub was written; the
+  // interface requires it, so a stub that omits it no longer satisfies the contract.
+  readonly scrollMargin: string = "0px";
   readonly thresholds: ReadonlyArray<number> = [0];
 
   observe(): void {

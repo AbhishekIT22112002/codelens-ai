@@ -10,7 +10,7 @@
 # ======================================================================================
 # Stage 1 — dependencies
 # ======================================================================================
-FROM node:22-alpine AS deps
+FROM node:26-alpine AS deps
 
 WORKDIR /app
 
@@ -33,7 +33,7 @@ RUN set -eux; \
 # ======================================================================================
 # Stage 2 — build
 # ======================================================================================
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 
 WORKDIR /app
 
@@ -59,7 +59,7 @@ RUN npm run build && test -f dist/index.html
 # ======================================================================================
 # Stage 3 — runtime
 # ======================================================================================
-FROM nginx:1.27-alpine AS runtime
+FROM nginx:1.31-alpine AS runtime
 
 LABEL org.opencontainers.image.title="codelens-web" \
       org.opencontainers.image.description="CodeLens AI dashboard (static SPA)"
