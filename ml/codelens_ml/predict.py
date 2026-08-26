@@ -82,9 +82,7 @@ class DefectPredictor:
             return cls(error=str(exc))
 
         model = bundle.get("model")
-        if model is None or not (
-            hasattr(model, "predict_proba") or hasattr(model, "predict")
-        ):
+        if model is None or not (hasattr(model, "predict_proba") or hasattr(model, "predict")):
             message = f"artefact at {resolved} does not contain a usable estimator"
             logger.warning(message)
             return cls(error=message, model_path=resolved)
@@ -199,9 +197,7 @@ class DefectPredictor:
         """Alias of :meth:`predict_one`."""
         return self.predict_one(features)
 
-    def predict_batch(
-        self, features: Sequence[Mapping[str, Any]]
-    ) -> list[float | None]:
+    def predict_batch(self, features: Sequence[Mapping[str, Any]]) -> list[float | None]:
         """Score a batch of feature dictionaries.
 
         Always returns a list of the same length as ``features``; entries are ``None``
@@ -289,12 +285,8 @@ class DefectPredictor:
 
                 frame = self._frame([features])
                 matrix = xgb.DMatrix(frame)
-                contributions = np.asarray(
-                    booster.predict(matrix, pred_contribs=True), dtype=float
-                )
-                if contributions.ndim == 2 and contributions.shape[1] >= len(
-                    self._feature_names
-                ):
+                contributions = np.asarray(booster.predict(matrix, pred_contribs=True), dtype=float)
+                if contributions.ndim == 2 and contributions.shape[1] >= len(self._feature_names):
                     row = contributions[0]
                     pairs = [
                         (name, float(row[index]))

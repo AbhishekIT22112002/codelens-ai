@@ -18,6 +18,7 @@ import sys
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
+from typing import TypedDict
 
 from ..languages import normalize_path
 from ..models import ParsedFile
@@ -209,6 +210,22 @@ def _name_pair(entry: object) -> tuple[str, str | None]:
     return "", None
 
 
+class _StatementFields(TypedDict):
+    """The :class:`ImportSpec` fields shared by every name in one import statement.
+
+    A plain dict literal mixing ``bool``, ``int`` and ``str`` values infers as
+    ``dict[str, object]``, and splatting that into ``ImportSpec(**common)`` discards which
+    key carries which type. Naming the shape keeps the splat fully checked.
+    """
+
+    is_relative: bool
+    level: int
+    line: int
+    is_type_only: bool
+    raw: str
+    from_path: str
+
+
 def expand_imports(parsed: ParsedFile) -> list[ImportSpec]:
     """Flatten a file's import statements into one :class:`ImportSpec` per imported name.
 
@@ -230,7 +247,7 @@ def expand_imports(parsed: ParsedFile) -> list[ImportSpec]:
         module = (statement.module or "").strip()
         level = max(0, int(statement.level or 0))
         relative = bool(statement.is_relative or level > 0 or is_relative_specifier(module))
-        common = {
+        common: _StatementFields = {
             "is_relative": relative,
             "level": level,
             "line": max(0, int(statement.line or 0)),

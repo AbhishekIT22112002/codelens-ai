@@ -1028,19 +1028,24 @@ def _add_inheritance_edges(
 
         resolution = _lookup(resolutions, _inheritance_key_candidates(parsed.path, inheritance))
         if resolution is not None and resolution.node_id is not None:
-            target_id: str | None = resolution.node_id
+            target_id = resolution.node_id
             confidence = resolution.confidence
             strategy = resolution.strategy
             resolved = True
         else:
-            target_id, confidence, strategy = _resolve_base(
+            # Keep the nullable result in its own name. Annotating `target_id` here as
+            # `str | None` would make that the *declared* type on both branches, so the
+            # join would stay nullable even though every path below assigns a str.
+            candidate, confidence, strategy = _resolve_base(
                 base_name, parsed, index, local_bindings
             )
-            resolved = target_id is not None
-            if target_id is None:
+            resolved = candidate is not None
+            if candidate is None:
                 target_id = external_node_id(base_name)
                 confidence = _CONF_UNRESOLVED
                 strategy = "unresolved"
+            else:
+                target_id = candidate
 
         if target_id == source_id:
             continue

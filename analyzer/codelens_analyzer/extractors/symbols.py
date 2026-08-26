@@ -140,7 +140,7 @@ def language_family(language: str) -> str:
     return "other"
 
 
-def qualified_name(parts: Sequence[str]) -> str:
+def qualified_name(parts: Sequence[str | None]) -> str:
     """Join name components into a dotted qualified name.
 
     Empty, whitespace-only and ``None`` components are dropped, and components that are

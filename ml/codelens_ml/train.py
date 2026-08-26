@@ -274,9 +274,7 @@ def _calibrate(
     try:
         from sklearn.frozen import FrozenEstimator
 
-        calibrator = CalibratedClassifierCV(
-            FrozenEstimator(model), method=method, cv=n_splits
-        )
+        calibrator = CalibratedClassifierCV(FrozenEstimator(model), method=method, cv=n_splits)
     except ImportError:  # pragma: no cover - scikit-learn < 1.6
         calibrator = CalibratedClassifierCV(model, method=method, cv="prefit")
 
@@ -365,9 +363,7 @@ def train(
     best_iteration = getattr(classifier, "best_iteration", None)
     best_iteration = int(best_iteration) if best_iteration is not None else None
 
-    calibrated, calibration_method, calibration_warnings = _calibrate(
-        classifier, x_valid, y_valid
-    )
+    calibrated, calibration_method, calibration_warnings = _calibrate(classifier, x_valid, y_valid)
     warnings.extend(calibration_warnings)
 
     threshold = DEFAULT_THRESHOLD

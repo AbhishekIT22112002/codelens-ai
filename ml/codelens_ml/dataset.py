@@ -112,9 +112,31 @@ _TEST_PATTERNS: tuple[re.Pattern[str], ...] = (
 
 _CODE_EXTENSIONS: frozenset[str] = frozenset(
     {
-        ".py", ".pyi", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".go", ".rs",
-        ".java", ".kt", ".rb", ".php", ".cs", ".c", ".h", ".cc", ".cpp", ".hpp",
-        ".scala", ".swift", ".m", ".sql", ".sh",
+        ".py",
+        ".pyi",
+        ".js",
+        ".jsx",
+        ".mjs",
+        ".cjs",
+        ".ts",
+        ".tsx",
+        ".go",
+        ".rs",
+        ".java",
+        ".kt",
+        ".rb",
+        ".php",
+        ".cs",
+        ".c",
+        ".h",
+        ".cc",
+        ".cpp",
+        ".hpp",
+        ".scala",
+        ".swift",
+        ".m",
+        ".sql",
+        ".sh",
     }
 )
 
@@ -662,9 +684,7 @@ def build_dataset_from_git(
         metadata columns needed for the time-ordered split and for auditing.
     """
     path = _validate_repo(repo_path)
-    commits = collect_commits(
-        path, since_days=since_days, max_commits=max_commits, timeout=timeout
-    )
+    commits = collect_commits(path, since_days=since_days, max_commits=max_commits, timeout=timeout)
     if not commits:
         logger.warning("no commits found in %s for the requested window", path)
         return pd.DataFrame(columns=DATASET_COLUMNS)
@@ -692,9 +712,7 @@ def build_dataset_from_git(
 
     horizon = commits[-1].committed_at - timedelta(days=max(int(label_window_days), 1))
     frame["commit_sha"] = [commit.sha for commit in commits]
-    frame["committed_at"] = pd.to_datetime(
-        [commit.committed_at for commit in commits], utc=True
-    )
+    frame["committed_at"] = pd.to_datetime([commit.committed_at for commit in commits], utc=True)
     frame["author"] = [commit.author for commit in commits]
     frame["author_email"] = [commit.author_email for commit in commits]
     frame["subject"] = [commit.subject[:200] for commit in commits]

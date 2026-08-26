@@ -96,7 +96,9 @@ def find_booster(model: Any, base_model: Any | None = None) -> Any | None:
             if callable(getter):
                 try:
                     return getter()
-                except Exception:
+                except Exception:  # noqa: BLE001 - probing a third-party estimator:
+                    # any failure just means this is not an XGBoost model, so fall through
+                    # to the next candidate.
                     logger.debug("get_booster() failed on %r", type(estimator), exc_info=True)
             if hasattr(estimator, "get_score") and hasattr(estimator, "predict"):
                 return estimator
@@ -122,7 +124,8 @@ def gain_importances(
     if booster is not None:
         try:
             raw = booster.get_score(importance_type="gain")
-        except Exception:
+        except Exception:  # noqa: BLE001 - third-party booster call; on any failure
+            # fall back to `feature_importances_` below rather than losing the report.
             logger.debug("booster.get_score failed", exc_info=True)
             raw = {}
         for key, value in raw.items():
@@ -141,12 +144,15 @@ def gain_importances(
             array = np.asarray(values, dtype=float).ravel()
             if array.size == 0:
                 continue
+            # Normalise to weights summing to 1 so these are comparable with the gain
+            # scores above. Bound to a new name rather than reassigning `array`: dividing
+            # widens the shape parameter that `.ravel()` narrowed, so mypy rejects the
+            # reassignment even though the value is fine.
             total = float(array.sum())
-            if total > 0:
-                array = array / total
+            weights = array / total if total > 0 else array
             scores = {
-                names[index]: float(array[index])
-                for index in range(min(len(names), array.size))
+                names[index]: float(weights[index])
+                for index in range(min(len(names), weights.size))
             }
             break
 

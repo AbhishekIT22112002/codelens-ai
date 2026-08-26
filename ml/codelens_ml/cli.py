@@ -306,9 +306,7 @@ def _cmd_models(args: argparse.Namespace) -> int:
         return 1
     print(f"{'version':<18} {'trained_at':<28} path")
     for entry in entries:
-        print(
-            f"{entry.version or '-':<18} {entry.trained_at or '-':<28} {entry.model_path}"
-        )
+        print(f"{entry.version or '-':<18} {entry.trained_at or '-':<28} {entry.model_path}")
     return 0
 
 
@@ -327,7 +325,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     except KeyboardInterrupt:  # pragma: no cover - interactive only
         print("interrupted", file=sys.stderr)
         return 130
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - top-level CLI guard: every failure
+        # becomes a message plus exit code 1 rather than a traceback. The traceback is
+        # still available at debug level.
         logging.getLogger(__name__).debug("command failed", exc_info=True)
         print(f"error: {exc}", file=sys.stderr)
         return 1

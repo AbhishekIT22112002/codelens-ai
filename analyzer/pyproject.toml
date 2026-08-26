@@ -99,6 +99,51 @@ quote-style = "double"
 indent-style = "space"
 line-ending = "lf"
 
+# =====================================================================================
+# mypy
+#
+# The analyzer had no mypy configuration at all, so `make typecheck` ran it under bare
+# defaults: no `ignore_missing_imports` (networkx ships no stubs) and no platform pin.
+# =====================================================================================
+[tool.mypy]
+python_version = "3.11"
+files = ["codelens_analyzer"]
+# The analyzer ships inside a Linux container. Both process-tree kill helpers branch on
+# `os.name`, which mypy cannot narrow on the way it narrows `sys.platform`, so checking on
+# Windows reports `os.killpg` / `os.getpgid` / `signal.SIGKILL` as missing even though the
+# calls are unreachable there. Pinning the deployment platform makes a local run and CI
+# agree; the runtime guards keep Windows correct.
+platform = "linux"
+namespace_packages = true
+explicit_package_bases = true
+check_untyped_defs = true
+# Verified clean at this strictness, so it is pinned here to stop it drifting - the
+# backend sets the same pair.
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+no_implicit_optional = true
+strict_equality = true
+warn_redundant_casts = true
+warn_unused_configs = true
+warn_unused_ignores = false
+warn_return_any = false
+ignore_missing_imports = true
+show_error_codes = true
+pretty = true
+# tests/fixtures is sample code the analyzer *parses*, not code it runs - see the matching
+# ruff exclusion above.
+exclude = ["^tests/fixtures/", "^build/", "^dist/"]
+
+[[tool.mypy.overrides]]
+module = [
+    "networkx.*",
+    "tree_sitter.*",
+    "tree_sitter_python.*",
+    "tree_sitter_javascript.*",
+    "tree_sitter_typescript.*",
+]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 minversion = "8.0"
 testpaths = ["tests"]

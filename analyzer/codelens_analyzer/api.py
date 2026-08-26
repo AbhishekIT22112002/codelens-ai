@@ -921,7 +921,7 @@ def analyze_repository(
             logger.exception("test linking failed")
             _record(errors, f"test linking failed ({type(exc).__name__}: {exc})")
         analysis.test_links = links
-        if graph is not None and links:
+        if graph_api is not None and graph is not None and links:
             try:
                 added = graph_api.add_test_edges(graph, links)
                 logger.debug("added %d test edge(s) to the graph", added)

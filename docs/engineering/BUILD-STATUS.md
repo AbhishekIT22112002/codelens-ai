@@ -36,7 +36,7 @@ not written yet. Four prepared workflow scripts are sitting in
 | `frontend/src` API layer | 🟡 2 of 15 files — see "Resuming the frontend" |
 | `frontend/src` shell, routing, hooks, all features | ❌ Not started |
 | CI, terraform, README | ❌ Not started — no workflow written yet |
-| Analyzer lint/format debt | ⚠️ 39 `ruff check` errors, 20 files unformatted — see below |
+| Analyzer lint/format debt | ✅ Cleared in `1dae35d` — re-verified: `ruff check` passes, 57 files formatted |
 
 ---
 
@@ -131,26 +131,19 @@ Two things found and fixed while verifying, worth knowing:
    it imported, but exported nothing and broke the house pattern every other subpackage
    follows. It now re-exports all 71 public names.
 
-### Outstanding: lint and format debt
+### Lint and format debt — cleared
 
-`ruff` is clean on the newest modules but **not on the tree as a whole**. From
-`cd analyzer && ../.venv/Scripts/python.exe -m ruff check .`:
+The 39 `ruff check` errors and 20 unformatted files recorded here after session 2 were
+fixed in `1dae35d`. **Re-verified independently on 2026-08-26**, not inherited from the
+commit message:
 
-| Count | Rule | Nature |
-|---|---|---|
-| 10 | E501 | lines over 100 chars |
-| 4 | SIM114 | `if`/`elif` branches that could combine |
-| 4 | RUF100 | unused `# noqa: SLF001` (SLF is not in the select list) |
-| 4 | I001 | unsorted import blocks |
-| 3 | SIM110 | `for` loop that is an `any()`/`all()` |
-| 3 | SIM102 | collapsible nested `if` |
-| 2 each | SIM105, RUF023, RUF015, RUF002 | mostly mechanical |
-| 1 each | SIM103, C416, B905 | mechanical |
+```
+cd analyzer && ../.venv/Scripts/python.exe -m ruff check .      → All checks passed!
+cd analyzer && ../.venv/Scripts/python.exe -m ruff format --check .  → 57 files already formatted
+```
 
-39 errors total, 15 auto-fixable. Separately `ruff format --check .` wants to reformat
-**20 files**. None of this breaks anything today, but the planned CI job runs both, so it
-has to be cleared before step 5 or CI is red on its first run. Fix it in one dedicated pass
-(`ruff check --fix` then `ruff format`, then re-run pytest) rather than by hand.
+This mattered because the planned CI job runs both gates, so it would have been red on its
+first run. It is not. The remaining analyzer debt is test coverage, below.
 
 Missing test modules — the suite covers languages, the Python parser, the JS/TS parser,
 endpoints and security limits, but there is still **no** `test_resolver`, `test_graph`,
