@@ -31,7 +31,7 @@ MYPY          ?= mypy
 UVICORN       ?= uvicorn
 CELERY        ?= celery
 
-# Compose service names (docs/engineering/build-contract.md, section 13).
+# Compose service names (build contract section 13, in the private codelens-docs repo).
 API_SVC       ?= api
 WORKER_SVC    ?= worker
 BEAT_SVC      ?= beat

@@ -15,11 +15,11 @@ repository-aware assistant that cites the symbols it answers from.
 Two commitments follow from that ordering, and everything else here is downstream of them:
 
 - **The graph decides what is true; the LLM only decides how to say it.**
-  ([ADR-0008](docs/decisions/ADR-0008-deterministic-analysis-first-llm-second.md))
+  (ADR-0008)
 - **CodeLens advises, it never blocks.** Only a `critical` finding concludes the check run as
   `failure`; `high` is `neutral`. A tool that blocks merges on its own false positives loses
   the argument once and is then uninstalled.
-  ([ADR-0009](docs/decisions/ADR-0009-confidence-gated-finding-filter-before-anything-reaches-github.md))
+  (ADR-0009)
 
 It runs end-to-end with **no API keys at all** — `LLM_PROVIDER=mock` and
 `EMBEDDING_PROVIDER=hash` are the defaults, and every optional backing service degrades
@@ -65,9 +65,10 @@ again on a live stack changes nothing.
 **`make help`** lists every target, grouped: stack lifecycle, database, host-native dev
 servers, quality gates, housekeeping. `make down` stops everything and keeps the volumes.
 
-Connecting a **real** GitHub App needs the webhook, App ID and private key configured; that is
-a separate walkthrough in [`docs/github-app.md`](docs/github-app.md). Without it the rest of
-the product still works — repositories can be connected from a public clone URL and analysed.
+Connecting a **real** GitHub App needs the webhook, App ID and private key configured —
+[`SETUP.md` section 3.1](SETUP.md#31-the-github-app) walks through creating the App, the exact
+permissions and events, and getting each credential. Without it the rest of the product still
+works: repositories can be connected from a public clone URL and analysed.
 
 ---
 
@@ -131,7 +132,7 @@ overridable from `.env` (`API_PORT`, `POSTGRES_PORT`, …).
 | `api` | `backend/Dockerfile` | 8000 | HTTP, auth, tenant scoping, webhook intake, SSE job progress, `/metrics` |
 | `worker` | same image | – | Celery consumer of the `analysis`, `indexing`, `publish` and `default` queues — where every analysis actually runs |
 | `beat` | same image | – | Scheduler for the two periodic tasks: reap stale jobs (60s), sweep clone directories (hourly) |
-| `postgres` | `postgres:16-alpine` | 5432 | System of record *and* the graph store — dependents/dependencies are `WITH RECURSIVE` CTEs, not a second database ([ADR-0003](docs/decisions/ADR-0003-postgresql-as-the-dependency-graph-store-not-neo4j.md)) |
+| `postgres` | `postgres:16-alpine` | 5432 | System of record *and* the graph store — dependents/dependencies are `WITH RECURSIVE` CTEs, not a second database (ADR-0003) |
 | `redis` | `redis:7-alpine` | 6379 | Celery broker (db 1) and result backend (db 2); rate limiter, job locks and cached installation tokens (db 0) |
 | `qdrant` | `qdrant/qdrant:v1.12.4` | 6333/6334 | Vector store for semantic retrieval. **Optional** — see degradation |
 | `web` | `frontend/Dockerfile` | 5173 | The dashboard: nginx serving the built React bundle |
@@ -149,12 +150,12 @@ stay off unless you ask for them (`docker compose --profile observability up -d`
 
 [`analyzer/codelens_analyzer`](analyzer/codelens_analyzer) is an independently installable
 package with **no dependency on the web application** — no FastAPI, no SQLAlchemy, no HTTP
-([ADR-0002](docs/decisions/ADR-0002-monorepo-with-independently-installable-python-packages.md)).
+(ADR-0002).
 50 Python files across 9 subpackages. It is the part worth understanding.
 
 **Parsing.** tree-sitter, pinned at 0.23.2, for five languages: `python`, `javascript`,
 `typescript`, `tsx`, `jsx`
-([ADR-0004](docs/decisions/ADR-0004-tree-sitter-as-the-parsing-layer.md)). Error-tolerant by
+(ADR-0004). Error-tolerant by
 construction, so a file that does not compile still yields symbols. Each `ParsedFile` carries
 symbols, imports, calls, inheritance and HTTP endpoints; endpoint detection covers six
 frameworks (`fastapi`, `flask`, `django-urls`, `express`, `nestjs`, `next-app-router`), which
@@ -162,7 +163,7 @@ is how an impact analysis can say *"this change reaches three public endpoints"*
 
 **Nothing from an analysed repository is ever executed.** No `npm install`, no `pip install`,
 no build scripts. Static-analysis tools run as sandboxed subprocesses with timeouts and no
-network ([ADR-0013](docs/decisions/ADR-0013-never-execute-code-from-an-analysed-repository.md)).
+network (ADR-0013).
 
 **The symbol graph.** Imports and calls are resolved to real definitions, and the result is a
 `networkx` multi-digraph of symbols and files. Two conventions matter, because the API, the
@@ -298,18 +299,18 @@ Publishing then has two halves, and the awkward details are handled rather than 
 | [`ml/`](ml) | `codelens-ml` — defect-probability features, dataset building, training, evaluation and inference, plus a `python -m codelens_ml.cli` entry point |
 | [`frontend/`](frontend) | The React 18 + TypeScript dashboard: Vite, Tailwind, TanStack Query, `@xyflow/react` for the graph, Monaco for code |
 | [`infrastructure/`](infrastructure) | `nginx/` reverse-proxy config, `monitoring/` Prometheus + provisioned Grafana, and `terraform/` for production |
-| [`docs/`](docs) | Architecture, API, database, security, operations and GitHub App guides; 16 ADRs; the generated `openapi.json`; and the normative build contract |
+| [`SETUP.md`](SETUP.md) | Running it locally, every credential and where to get it, and the Terraform deploy |
 | [`.github/`](.github) | CI, image builds, Dependabot policy, PR template |
 | [`Makefile`](Makefile) | The task runner, and the single source of truth for how this project is linted, typechecked and tested |
 | [`docker-compose.yml`](docker-compose.yml) | The local stack: seven default services, three optional profiles |
 
-The API surface is documented in [`docs/api.md`](docs/api.md) and pinned as a committed
-[`docs/openapi.json`](docs/openapi.json) — **39 paths, 42 operations, 73 component schemas** —
+The API surface is documented in `docs/api.md` and pinned as a committed
+`docs/openapi.json` — **39 paths, 42 operations, 73 component schemas** —
 generated from the running app so the frontend types against the real wire format rather than
 prose. Regenerate and re-diff it after any route or schema change.
 
 The one document that outranks all the others is
-[`docs/engineering/build-contract.md`](docs/engineering/build-contract.md). It is normative:
+`docs/engineering/build-contract.md`. It is normative:
 module paths, signatures, enum values and database columns. If the code and the contract
 disagree, the code is wrong.
 
@@ -422,7 +423,7 @@ one environment variable. Two annotated templates, one variable per line with it
   pointed at managed services. Placeholders only; never commit a filled-in copy.
 
 The gap between those two files is the whole production story, and it is
-[contract §13.1](docs/engineering/build-contract.md):
+contract §13.1:
 
 > **The containers exist only for local development. Moving to managed services must be a
 > configuration change and nothing else** — no Python edit, no TypeScript edit, no new settings
@@ -555,12 +556,12 @@ Honest list. These are real, and none of them is hidden in a commit message.
 
 | Document | What it covers |
 |---|---|
-| [`docs/engineering/build-contract.md`](docs/engineering/build-contract.md) | **Normative.** Module paths, signatures, enums, columns, ports, and the §13.1 portability rules |
-| [`docs/architecture.md`](docs/architecture.md) | The design in full, with the deterministic-first rationale |
-| [`docs/api.md`](docs/api.md) | Every endpoint, with pagination and error shapes |
-| [`docs/database.md`](docs/database.md) | The 19 tables, and the recursive CTE traversal |
-| [`docs/security.md`](docs/security.md) | Webhook verification, tenant isolation, secret handling, the untrusted-input boundaries |
-| [`docs/operations.md`](docs/operations.md) | Running it: queues, retries, dead letters, metrics, hosted targets |
-| [`docs/github-app.md`](docs/github-app.md) | Registering the App, permissions, events, local webhook delivery |
-| [`docs/decisions/`](docs/decisions/README.md) | 16 ADRs — why PostgreSQL over Neo4j, tree-sitter over language servers, Celery over the alternatives, and why the LLM is second |
-| [`docs/engineering/build-contract.md`](docs/engineering/build-contract.md) | The normative spec every module is coded against — enums, schema, routes, response shapes |
+| [`SETUP.md`](SETUP.md) | Running it locally, every credential and where to get it, and deploying to AWS with Terraform |
+| [`infrastructure/terraform/README.md`](infrastructure/terraform/README.md) | What the Terraform provisions, roughly what it costs, and what it deliberately does not |
+| [`.env.example`](.env.example) · [`.env.production.example`](.env.production.example) | Every configuration variable, one per line with its purpose |
+
+The design documentation — architecture, API and database reference, the security model, the
+16 ADRs and the normative build contract — is kept in a **separate private repository**
+rather than here. Code comments in this repository cite those documents by name (`ADR-0014`,
+"build-contract section 5", `docs/api.md` section 2); the documents themselves live in
+`codelens-docs`.

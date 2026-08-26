@@ -28,7 +28,8 @@ an empty `QDRANT_URL` itself.
 
 # Contract and portability
 
-- [ ] `docs/engineering/build-contract.md` still describes this code, or is updated here
+- [ ] The build contract (`engineering/build-contract.md` in the private codelens-docs
+      repository) still describes this code, or is updated alongside this PR
 - [ ] No hostname, port, credential or URL is hardcoded in Python or TypeScript
       (section 13.1) — every backing service is reached through one settings field,
       so the local-Docker → managed-services swap stays configuration-only

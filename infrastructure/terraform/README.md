@@ -38,10 +38,11 @@ order so the two files can be diffed line for line.
 One provider, committed to, because a coherent single-provider stack beats three
 half-written ones.
 
-- **The docs already point here.** `docs/operations.md` section 3 names RDS,
+- **The design docs already point here.** `reference/operations.md` section 3 (private
+  codelens-docs repo) names RDS,
   ElastiCache and Qdrant Cloud as the hosted targets, and `.env.production.example`
   repeats them. AWS is the path already documented, not a new one.
-- **ECS Fargate, not Kubernetes.** `docs/architecture.md` section 11 lists
+- **ECS Fargate, not Kubernetes.** `reference/architecture.md` section 11 lists
   "no Kubernetes" as a deliberate non-goal, and `ADR-0006` calls out ECS as the
   natural migration for the Celery topology. Fargate runs the existing images with
   no orchestration layer to learn: `api`, `worker` and `beat` become three services
@@ -326,7 +327,7 @@ so a running task keeps the old value.
 | Secret | Until you set it |
 |---|---|
 | `GITHUB_APP_PRIVATE_KEY` | `/github/*` answers **503 `github_not_configured`**. Repositories connected from a public clone URL still index and analyse — a supported mode, per contract section 15. |
-| `GITHUB_WEBHOOK_SECRET` | Every delivery is rejected **401**. Verification fails closed by design (`docs/security.md`). |
+| `GITHUB_WEBHOOK_SECRET` | Every delivery is rejected **401**. Verification fails closed by design (see the security reference in codelens-docs). |
 | `GITHUB_CLIENT_SECRET` | The GitHub OAuth login flow cannot complete. Email/password auth is unaffected. |
 | `GEMINI_API_KEY` | The Gemini call logs a warning and falls back to `MockLLMProvider` **for that call**; the analysis still completes with deterministic findings. |
 | `LLM_API_KEY` | Only read by the `openai` / `anthropic` providers. Irrelevant while `llm_provider = "gemini"`. |

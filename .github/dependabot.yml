@@ -7,11 +7,12 @@
 #
 # IMPORTANT — read before merging a Dependabot PR:
 #
-#   Dependency versions in this project are NORMATIVE. build-contract.md section
-#   14 pins them, and `backend/requirements.txt` says so at the top ("Do not
-#   float them"). A version bump is therefore a two-file change: the manifest AND
-#   docs/engineering/build-contract.md section 14. A Dependabot PR that updates
-#   only the manifest leaves the contract lying, so update both or close it.
+#   Dependency versions in this project are NORMATIVE. The build contract pins
+#   them in its section 14, and `backend/requirements.txt` says so at the top ("Do
+#   not float them"). A version bump is therefore a two-place change: the manifest
+#   here AND section 14 of the contract, which lives in the private codelens-docs
+#   repository. A Dependabot PR that updates only the manifest leaves the contract
+#   lying, so update both or close it.
 #
 #   `analyzer/` and `ml/` pin their dependencies in pyproject.toml and are
 #   deliberately NOT watched here. Those pins are the tree-sitter 0.23.2 /
