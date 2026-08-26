@@ -84,6 +84,17 @@ These were checked by actually running them, not assumed:
   **19 tables, 295 columns, 48 indexes, 36 FKs, 15 unique constraints.** `app.models` exports
   **50** names, `app.schemas` exports **76**, `app.core.config.settings` loads. (The 46/73
   figures carried in two earlier handoffs had drifted — re-measure rather than quote.)
+- **The app actually boots and serves** (first checked 2026-08-26; nothing had verified this
+  before). `uvicorn app.main:app` with `PYTHONPATH=<root>/analyzer`:
+  `/health` 200 with no DB round-trip; `/metrics` 200 at the **root**; `/openapi.json`
+  **39 paths, 73 schemas, 42 operations, 0 duplicate operationIds**; startup logs
+  `route_count: 93`. `/health/ready` returns 200 `"degraded"` — which is *correct*: postgres,
+  redis, analyzer (`codelens_analyzer 0.1.0`) and the mock llm all ok, qdrant degraded but
+  `required: false` with an accurate explanation. That is contract section 15 working.
+  The config log redacts `secret_key` and the database password rather than printing them.
+- **`docs/openapi.json` is byte-identical to what the live app serves** — compared field for
+  field on 2026-08-26, so the frontend typed against an accurate contract. Regenerate and
+  re-diff it after any route or schema change.
 - **tree-sitter 0.23.2 API** (all four grammars load): `Language(tsp.language())`,
   `Parser(L)`, `Query(L, src).captures(root)` returns `dict[str, list[Node]]`,
   `node.text` is **bytes**, `root.has_error` is a **property**, `QueryCursor` does **not**
