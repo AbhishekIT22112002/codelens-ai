@@ -7,7 +7,10 @@ name = "codelens-ml"
 version = "0.1.0"
 description = "Defect-prediction dataset construction, training and inference for CodeLens AI."
 readme = "README.md"
-requires-python = ">=3.12"
+# The contract (section 0) targets 3.12 in the container but requires all code to run on
+# 3.11, because CI and local verification use 3.11. `>=3.12` here made `make install` fail
+# with "requires a different Python" on exactly that interpreter.
+requires-python = ">=3.11"
 license = { text = "Proprietary" }
 authors = [{ name = "CodeLens AI" }]
 keywords = ["defect-prediction", "code-review", "xgboost", "szz", "static-analysis"]
@@ -45,7 +48,10 @@ packages = ["codelens_ml"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py312"
+# The contract targets 3.12 in the container but requires all code to run on 3.11, which
+# is what CI verifies against. Pinning the floor stops pyupgrade proposing 3.12-only
+# syntax that would then fail there.
+target-version = "py311"
 src = ["codelens_ml", "tests"]
 extend-exclude = [".venv", "build", "dist"]
 
@@ -72,7 +78,9 @@ indent-style = "space"
 line-ending = "lf"
 
 [tool.mypy]
-python_version = "3.12"
+# Pinned to the 3.11 floor the contract requires, not the 3.12 the container runs, so
+# 3.12-only constructs are rejected here rather than in CI.
+python_version = "3.11"
 warn_unused_configs = true
 warn_redundant_casts = true
 disallow_untyped_defs = true

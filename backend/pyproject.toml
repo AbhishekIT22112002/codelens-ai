@@ -9,7 +9,10 @@
 # =====================================================================================
 [tool.ruff]
 line-length = 100
-target-version = "py312"
+# The contract targets 3.12 in the container but requires all code to run on 3.11, which
+# is what CI verifies against. Pinning the floor stops pyupgrade proposing 3.12-only
+# syntax that would then fail there.
+target-version = "py311"
 src = ["."]
 extend-exclude = ["alembic/versions", ".venv", "build", "dist"]
 
@@ -58,7 +61,9 @@ docstring-code-format = true
 # mypy — static typing
 # =====================================================================================
 [tool.mypy]
-python_version = "3.12"
+# Pinned to the 3.11 floor the contract requires, not the 3.12 the container runs, so
+# 3.12-only constructs are rejected here rather than in CI.
+python_version = "3.11"
 files = ["app"]
 plugins = ["pydantic.mypy"]
 namespace_packages = true
