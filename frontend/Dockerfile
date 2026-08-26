@@ -59,7 +59,7 @@ RUN npm run build && test -f dist/index.html
 # ======================================================================================
 # Stage 3 — runtime
 # ======================================================================================
-FROM nginx:1.27-alpine AS runtime
+FROM nginx:1.31-alpine AS runtime
 
 LABEL org.opencontainers.image.title="codelens-web" \
       org.opencontainers.image.description="CodeLens AI dashboard (static SPA)"
