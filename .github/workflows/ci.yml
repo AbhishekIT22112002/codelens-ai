@@ -191,7 +191,7 @@ jobs:
   #   build     -> tsc -b && vite build
   # ----------------------------------------------------------------------------
   frontend:
-    name: frontend (node 22)
+    name: frontend (node 26)
     runs-on: ubuntu-latest
     timeout-minutes: 20
 

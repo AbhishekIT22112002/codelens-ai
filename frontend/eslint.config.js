@@ -75,4 +75,20 @@ export default tseslint.config(
       "no-console": "off",
     },
   },
+  {
+    // shadcn-style primitives export their `cva` variants alongside the component from a
+    // single file. That is the convention the whole `components/ui` layer is written to, and
+    // react-refresh's granularity there is irrelevant — these are leaf presentational
+    // components, not the screens you iterate on with HMR.
+    //
+    // eslint-plugin-react-refresh 0.5 detects this far more thoroughly than 0.4 did: the
+    // count went from 4 warnings to 34, every one of them in this directory and none in app
+    // code. Left on, it buries any real warning elsewhere in noise nobody reads. Scoped off
+    // here rather than downgraded globally, so the rule still guards the feature code where
+    // fast refresh actually matters.
+    files: ["src/components/ui/**/*.tsx"],
+    rules: {
+      "react-refresh/only-export-components": "off",
+    },
+  },
 );

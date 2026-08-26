@@ -1,4 +1,4 @@
-/* eslint-disable react-refresh/only-export-components -- the cva variant map is exported alongside the component by design, so other surfaces can reuse the exact styles. */
+ 
 import * as React from "react";
 import * as AvatarPrimitive from "@radix-ui/react-avatar";
 import { cva, type VariantProps } from "class-variance-authority";
