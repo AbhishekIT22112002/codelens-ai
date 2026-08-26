@@ -531,9 +531,23 @@ class SafeWalk:
                     self.stats.read_errors += 1
                     continue
 
-                if is_symlink and not self._may_follow(entry.path):
-                    self.stats.symlinks_skipped += 1
-                    continue
+                if is_symlink:
+                    if not self._may_follow(entry.path):
+                        self.stats.symlinks_skipped += 1
+                        continue
+                    # `is_dir` above was computed with follow_symlinks=False, which is
+                    # always False for a link -- correct for deciding whether to *trust*
+                    # the entry, wrong for deciding what it *is*. A link that cleared
+                    # `_may_follow` has already been checked to resolve inside the root, so
+                    # classify it by its target: without this, a directory symlink spent
+                    # the follow budget and was then handed to `_build_file` as a file,
+                    # which dropped it. `max_symlink_follow` therefore did nothing at all
+                    # for directory links -- the only kind worth following.
+                    try:
+                        is_dir = entry.is_dir(follow_symlinks=True)
+                    except OSError:
+                        self.stats.read_errors += 1
+                        continue
 
                 if is_dir:
                     if entry.name in DEFAULT_IGNORE_DIRS:
