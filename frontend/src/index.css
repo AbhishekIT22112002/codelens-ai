@@ -1,6 +1,369 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import 'tailwindcss';
+
+@plugin 'tailwindcss-animate';
+
+@custom-variant dark (&:is(.dark *));
+
+@utility container {
+  margin-inline: auto;
+  padding-inline: 1.5rem;
+  @media (width >= --theme(--breakpoint-sm)) {
+    max-width: none;
+  }
+  @media (width >= 1600px) {
+    max-width: 1600px;
+  }
+}
+
+@theme {
+  --font-sans:
+    Inter var, Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto,
+    Helvetica Neue, Arial, sans-serif;
+  --font-mono:
+    JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, Consolas,
+    Liberation Mono, monospace;
+
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+
+  --color-popover: hsl(var(--popover));
+  --color-popover-foreground: hsl(var(--popover-foreground));
+
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+
+  --color-destructive: hsl(var(--destructive));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
+
+  --color-chart-1: hsl(var(--chart-1));
+  --color-chart-2: hsl(var(--chart-2));
+  --color-chart-3: hsl(var(--chart-3));
+  --color-chart-4: hsl(var(--chart-4));
+  --color-chart-5: hsl(var(--chart-5));
+
+  --color-risk-low: hsl(var(--risk-low));
+  --color-risk-low-foreground: hsl(var(--risk-low-foreground));
+  --color-risk-low-muted: hsl(var(--risk-low-muted));
+
+  --color-risk-medium: hsl(var(--risk-medium));
+  --color-risk-medium-foreground: hsl(var(--risk-medium-foreground));
+  --color-risk-medium-muted: hsl(var(--risk-medium-muted));
+
+  --color-risk-high: hsl(var(--risk-high));
+  --color-risk-high-foreground: hsl(var(--risk-high-foreground));
+  --color-risk-high-muted: hsl(var(--risk-high-muted));
+
+  --color-risk-critical: hsl(var(--risk-critical));
+  --color-risk-critical-foreground: hsl(var(--risk-critical-foreground));
+  --color-risk-critical-muted: hsl(var(--risk-critical-muted));
+
+  --color-severity-info: hsl(var(--severity-info));
+  --color-severity-info-foreground: hsl(var(--severity-info-foreground));
+  --color-severity-info-muted: hsl(var(--severity-info-muted));
+
+  --color-severity-low: hsl(var(--severity-low));
+  --color-severity-low-foreground: hsl(var(--severity-low-foreground));
+  --color-severity-low-muted: hsl(var(--severity-low-muted));
+
+  --color-severity-medium: hsl(var(--severity-medium));
+  --color-severity-medium-foreground: hsl(var(--severity-medium-foreground));
+  --color-severity-medium-muted: hsl(var(--severity-medium-muted));
+
+  --color-severity-high: hsl(var(--severity-high));
+  --color-severity-high-foreground: hsl(var(--severity-high-foreground));
+  --color-severity-high-muted: hsl(var(--severity-high-muted));
+
+  --color-severity-critical: hsl(var(--severity-critical));
+  --color-severity-critical-foreground: hsl(
+    var(--severity-critical-foreground)
+  );
+  --color-severity-critical-muted: hsl(var(--severity-critical-muted));
+
+  --color-added: hsl(var(--added));
+  --color-added-foreground: hsl(var(--added-foreground));
+  --color-added-muted: hsl(var(--added-muted));
+
+  --color-removed: hsl(var(--removed));
+  --color-removed-foreground: hsl(var(--removed-foreground));
+  --color-removed-muted: hsl(var(--removed-muted));
+
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-lg: var(--radius);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-sm: calc(var(--radius) - 4px);
+
+  --shadow-focus: 0 0 0 2px hsl(var(--background)), 0 0 0 4px hsl(var(--ring));
+  --shadow-panel:
+    0 1px 2px 0 hsl(220 43% 4% / 0.08), 0 8px 24px -12px hsl(220 43% 4% / 0.35);
+
+  --background-image-shimmer-gradient: linear-gradient(
+    90deg,
+    transparent 0%,
+    hsl(var(--foreground) / 0.08) 50%,
+    transparent 100%
+  );
+
+  --background-size-shimmer: 200% 100%;
+
+  --animate-accordion-down: accordion-down 0.2s ease-out;
+  --animate-accordion-up: accordion-up 0.2s ease-out;
+  --animate-collapsible-down: collapsible-down 0.2s ease-out;
+  --animate-collapsible-up: collapsible-up 0.2s ease-out;
+  --animate-pulse-ring: pulse-ring 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  --animate-shimmer: shimmer 1.8s linear infinite;
+  --animate-fade-in: fade-in 0.2s ease-out;
+  --animate-slide-up-fade: slide-up-fade 0.2s ease-out;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+
+  @keyframes accordion-down {
+    from {
+      height: 0;
+    }
+    to {
+      height: var(--radix-accordion-content-height);
+    }
+  }
+  @keyframes accordion-up {
+    from {
+      height: var(--radix-accordion-content-height);
+    }
+    to {
+      height: 0;
+    }
+  }
+  @keyframes collapsible-down {
+    from {
+      height: 0;
+    }
+    to {
+      height: var(--radix-collapsible-content-height);
+    }
+  }
+  @keyframes collapsible-up {
+    from {
+      height: var(--radix-collapsible-content-height);
+    }
+    to {
+      height: 0;
+    }
+  }
+  @keyframes pulse-ring {
+    0% {
+      box-shadow: 0 0 0 0 hsl(var(--ring) / 0.45);
+    }
+    70% {
+      box-shadow: 0 0 0 10px hsl(var(--ring) / 0);
+    }
+    100% {
+      box-shadow: 0 0 0 0 hsl(var(--ring) / 0);
+    }
+  }
+  @keyframes shimmer {
+    0% {
+      background-position: 200% 0;
+    }
+    100% {
+      background-position: -200% 0;
+    }
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes slide-up-fade {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+
+/*
+  The default border color has changed to `currentcolor` in Tailwind CSS v4,
+  so we've added these compatibility styles to make sure everything still
+  looks the same as it did with Tailwind CSS v3.
+
+  If we ever want to remove these styles, we need to add an explicit border
+  color utility to any element that depends on these defaults.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+
+@utility monaco-editor {
+  /* Monaco harmonisation: the editor ships its own themes, so we align its
+     chrome with the surrounding card surface instead of fighting it. */
+  background-color: hsl(var(--card)) !important;
+  & .overflow-guard {
+    background-color: hsl(var(--card)) !important;
+  }
+  & .margin {
+    background-color: hsl(var(--card)) !important;
+  }
+  & .monaco-editor-background {
+    background-color: hsl(var(--card)) !important;
+  }
+
+  & .line-numbers {
+    color: hsl(var(--muted-foreground) / 0.8) !important;
+  }
+
+  & .current-line ~ .line-numbers {
+    color: hsl(var(--foreground)) !important;
+  }
+
+  & .scroll-decoration {
+    box-shadow: none !important;
+  }
+
+  & .cursors-layer > .cursor {
+    background-color: hsl(var(--primary)) !important;
+    border-color: hsl(var(--primary)) !important;
+  }
+}
+
+@utility monaco-editor-background {
+  background-color: hsl(var(--card)) !important;
+
+  .monaco-editor & {
+    background-color: hsl(var(--card)) !important;
+  }
+}
+
+@utility overflow-guard {
+  .monaco-editor & {
+    background-color: hsl(var(--card)) !important;
+  }
+}
+
+@utility margin {
+  .monaco-editor & {
+    background-color: hsl(var(--card)) !important;
+  }
+}
+
+@utility line-numbers {
+  .monaco-editor & {
+    color: hsl(var(--muted-foreground) / 0.8) !important;
+  }
+
+  .monaco-editor .current-line ~ & {
+    color: hsl(var(--foreground)) !important;
+  }
+}
+
+@utility current-line {
+  .monaco-editor & ~ .line-numbers {
+    color: hsl(var(--foreground)) !important;
+  }
+}
+
+@utility scroll-decoration {
+  .monaco-editor & {
+    box-shadow: none !important;
+  }
+}
+
+@utility cursors-layer {
+  .monaco-editor & > .cursor {
+    background-color: hsl(var(--primary)) !important;
+    border-color: hsl(var(--primary)) !important;
+  }
+}
+
+@utility cursor {
+  .monaco-editor .cursors-layer > & {
+    background-color: hsl(var(--primary)) !important;
+    border-color: hsl(var(--primary)) !important;
+  }
+}
+
+@utility react-flow {
+  /* React Flow (@xyflow/react v12) theming. */
+  --xy-background-color: hsl(var(--background));
+  --xy-edge-stroke-default: hsl(var(--muted-foreground) / 0.55);
+  --xy-edge-stroke-selected-default: hsl(var(--primary));
+  --xy-connectionline-stroke-default: hsl(var(--primary));
+  --xy-attribution-background-color-default: transparent;
+  --xy-node-border-default: 1px solid hsl(var(--border));
+  --xy-node-background-color-default: hsl(var(--card));
+  --xy-node-color-default: hsl(var(--card-foreground));
+  --xy-handle-background-color-default: hsl(var(--primary));
+  --xy-handle-border-color-default: hsl(var(--background));
+  --xy-controls-button-background-color-default: hsl(var(--card));
+  --xy-controls-button-background-color-hover-default: hsl(var(--accent));
+  --xy-controls-button-color-default: hsl(var(--card-foreground));
+  --xy-controls-button-border-color-default: hsl(var(--border));
+  --xy-minimap-background-color-default: hsl(var(--card));
+  --xy-minimap-mask-background-color-default: hsl(var(--background) / 0.72);
+}
+
+@utility react-flow__attribution {
+  color: hsl(var(--muted-foreground) / 0.6);
+  font-size: 10px;
+}
+
+@utility shimmer {
+  /* Skeleton / streaming shimmer built on the tailwind `shimmer` animation.
+   *
+   * `background-size` is set from the token directly rather than through a `bg-shimmer`
+   * utility. Tailwind 4 has no `--background-size-*` theme namespace, so the token below
+   * is emitted as a CSS variable but generates no utility class — `@apply bg-shimmer`
+   * (which worked in v3, where backgroundSize was themeable) fails the build outright. */
+  @apply animate-shimmer bg-shimmer-gradient;
+  background-size: var(--background-size-shimmer);
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@utility diff-line-added {
+  /* Diff line helpers used by the PR file viewer. */
+  @apply bg-added-muted text-added-foreground;
+}
+
+@utility diff-line-removed {
+  @apply bg-removed-muted text-removed-foreground;
+}
+
+@utility text-balance {
+  text-wrap: balance;
+}
 
 /*
  * CodeLens AI design tokens.
@@ -204,7 +567,7 @@
 
   /* Consistent focus treatment across native and Radix widgets. */
   :focus-visible {
-    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+    @apply outline-hidden ring-2 ring-ring ring-offset-2 ring-offset-background;
   }
 
   ::selection {
@@ -257,87 +620,5 @@
       transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
     }
-  }
-}
-
-@layer components {
-  /* Monaco harmonisation: the editor ships its own themes, so we align its
-     chrome with the surrounding card surface instead of fighting it. */
-  .monaco-editor,
-  .monaco-editor-background,
-  .monaco-editor .overflow-guard,
-  .monaco-editor .margin,
-  .monaco-editor .monaco-editor-background {
-    background-color: hsl(var(--card)) !important;
-  }
-
-  .monaco-editor .line-numbers {
-    color: hsl(var(--muted-foreground) / 0.8) !important;
-  }
-
-  .monaco-editor .current-line ~ .line-numbers {
-    color: hsl(var(--foreground)) !important;
-  }
-
-  .monaco-editor .scroll-decoration {
-    box-shadow: none !important;
-  }
-
-  .monaco-editor .cursors-layer > .cursor {
-    background-color: hsl(var(--primary)) !important;
-    border-color: hsl(var(--primary)) !important;
-  }
-
-  /* React Flow (@xyflow/react v12) theming. */
-  .react-flow {
-    --xy-background-color: hsl(var(--background));
-    --xy-edge-stroke-default: hsl(var(--muted-foreground) / 0.55);
-    --xy-edge-stroke-selected-default: hsl(var(--primary));
-    --xy-connectionline-stroke-default: hsl(var(--primary));
-    --xy-attribution-background-color-default: transparent;
-    --xy-node-border-default: 1px solid hsl(var(--border));
-    --xy-node-background-color-default: hsl(var(--card));
-    --xy-node-color-default: hsl(var(--card-foreground));
-    --xy-handle-background-color-default: hsl(var(--primary));
-    --xy-handle-border-color-default: hsl(var(--background));
-    --xy-controls-button-background-color-default: hsl(var(--card));
-    --xy-controls-button-background-color-hover-default: hsl(var(--accent));
-    --xy-controls-button-color-default: hsl(var(--card-foreground));
-    --xy-controls-button-border-color-default: hsl(var(--border));
-    --xy-minimap-background-color-default: hsl(var(--card));
-    --xy-minimap-mask-background-color-default: hsl(var(--background) / 0.72);
-  }
-
-  .react-flow__attribution {
-    color: hsl(var(--muted-foreground) / 0.6);
-    font-size: 10px;
-  }
-}
-
-@layer utilities {
-  /* Skeleton / streaming shimmer built on the tailwind `shimmer` animation. */
-  .shimmer {
-    @apply animate-shimmer bg-shimmer-gradient bg-shimmer;
-  }
-
-  .scrollbar-none {
-    scrollbar-width: none;
-  }
-
-  .scrollbar-none::-webkit-scrollbar {
-    display: none;
-  }
-
-  /* Diff line helpers used by the PR file viewer. */
-  .diff-line-added {
-    @apply bg-added-muted text-added-foreground;
-  }
-
-  .diff-line-removed {
-    @apply bg-removed-muted text-removed-foreground;
-  }
-
-  .text-balance {
-    text-wrap: balance;
   }
 }

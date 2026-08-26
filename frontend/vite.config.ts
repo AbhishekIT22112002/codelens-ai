@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { fileURLToPath, URL } from "node:url";
 
+import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type UserConfig } from "vite";
 import type { ViteUserConfig } from "vitest/config";
@@ -102,7 +103,9 @@ function manualChunks(id: string): string | undefined {
 }
 
 const config: UserConfig & { test: TestConfig } = {
-  plugins: [react()],
+  // Tailwind 4 runs as a Vite plugin rather than through PostCSS; autoprefixer and
+  // postcss are gone with it, since v4 handles prefixing itself.
+  plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
