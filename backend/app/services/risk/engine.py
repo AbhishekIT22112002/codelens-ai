@@ -538,7 +538,7 @@ class RiskEngine:
             value = max(value, NO_TESTS_FLOOR)
 
         clauses = [
-            f"{_plural(symbols, 'symbol')} changed with " f"{_plural(tests_changed, 'test change')}"
+            f"{_plural(symbols, 'symbol')} changed with {_plural(tests_changed, 'test change')}"
         ]
         if missing_count:
             clauses.append(f"{_plural(missing_count, 'changed symbol')} with no associated test")
@@ -546,8 +546,7 @@ class RiskEngine:
         explanation = "; ".join(clauses) + "."
         if untested:
             explanation += (
-                f" No test file was touched, so this component is floored "
-                f"at {NO_TESTS_FLOOR:.0f}."
+                f" No test file was touched, so this component is floored at {NO_TESTS_FLOOR:.0f}."
             )
         explanation = explanation[0].upper() + explanation[1:]
 

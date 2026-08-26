@@ -299,7 +299,7 @@ def _defect_reason(defects: float) -> str | None:
     if defects <= 0:
         return None
     if defects >= 1:
-        count = int(round(defects))
+        count = round(defects)
         return f"{count} recent defect fix{'es' if count != 1 else ''}"
     return f"predicted defect risk {defects:.0%}"
 
@@ -322,18 +322,18 @@ def _build_reasons(
         suffix = f" (top {band}%)" if band else ""
         reasons.append(f"complexity {complexity:.0f}{suffix}")
     if churn > 0:
-        times = int(round(churn))
+        times = round(churn)
         reasons.append(
             f"changed {times} time{'s' if times != 1 else ''} in {churn_window_days} days"
         )
     if fan_in > 0:
-        dependents = int(round(fan_in))
+        dependents = round(fan_in)
         reasons.append(f"{dependents} dependent{'s' if dependents != 1 else ''}")
     defect_reason = _defect_reason(defects)
     if defect_reason:
         reasons.append(defect_reason)
     if loc >= 400:
-        reasons.append(f"{int(round(loc))} lines of code")
+        reasons.append(f"{round(loc)} lines of code")
     if maintainability is not None and maintainability < 65:
         reasons.append(f"maintainability index {maintainability:.0f}")
     return reasons

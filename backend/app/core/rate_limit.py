@@ -22,7 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import lru_cache
-from typing import TYPE_CHECKING, Any, Final, cast
+from typing import TYPE_CHECKING, Any, Final
 
 from fastapi import Request, Response
 from redis.exceptions import RedisError
@@ -231,10 +231,7 @@ class RateLimiter:
     def peek(self, key: str, limit: int, window_seconds: int) -> int:
         """Return the current count for ``key`` without consuming a unit."""
         try:
-            raw = cast(
-                "str | bytes | None",
-                self._redis.get(self._key(key, max(int(window_seconds), 1))),
-            )
+            raw = self._redis.get(self._key(key, max(int(window_seconds), 1)))
         except Exception:  # observability helper, never fatal
             return 0
         return int(raw) if raw else 0

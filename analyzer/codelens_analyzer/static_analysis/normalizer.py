@@ -609,7 +609,7 @@ def group_by_path(findings: Sequence[ToolFinding]) -> dict[str, list[ToolFinding
 def summarize(findings: Sequence[ToolFinding]) -> dict[str, Any]:
     """Return counts by severity, category and tool — the shape stored in
     ``pr_analyses.signals["static_analysis"]``."""
-    by_severity: dict[str, int] = {severity: 0 for severity in SEVERITY_ORDER}
+    by_severity: dict[str, int] = dict.fromkeys(SEVERITY_ORDER, 0)
     by_category: dict[str, int] = {}
     by_tool: dict[str, int] = {}
     for finding in findings:

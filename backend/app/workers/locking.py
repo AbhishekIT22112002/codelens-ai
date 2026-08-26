@@ -225,8 +225,7 @@ class JobLock:
 
     def __repr__(self) -> str:
         return (
-            f"JobLock(key={self._key!r}, acquired={self._acquired!r}, "
-            f"degraded={self._degraded!r})"
+            f"JobLock(key={self._key!r}, acquired={self._acquired!r}, degraded={self._degraded!r})"
         )
 
     # ------------------------------------------------------------------ redis --

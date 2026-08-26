@@ -230,7 +230,7 @@ def _replace(match: re.Match[str]) -> str:
             return REDACTION_PLACEHOLDER
         start, end = match.span(secret_group)
         source = match.string
-        return f"{source[match.start():start]}{REDACTION_PLACEHOLDER}{source[end:match.end()]}"
+        return f"{source[match.start() : start]}{REDACTION_PLACEHOLDER}{source[end : match.end()]}"
     return REDACTION_PLACEHOLDER
 
 

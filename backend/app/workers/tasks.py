@@ -255,8 +255,7 @@ def _run_job(
 
             if job.job_type is not expected_type:
                 raise PermanentError(
-                    f"Job {job_id} is a {job.job_type.value} job and cannot be run by "
-                    f"{task.name}.",
+                    f"Job {job_id} is a {job.job_type.value} job and cannot be run by {task.name}.",
                     details={"expected": expected_type.value, "actual": job.job_type.value},
                 )
 

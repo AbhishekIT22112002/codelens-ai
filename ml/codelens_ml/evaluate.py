@@ -96,9 +96,9 @@ def find_booster(model: Any, base_model: Any | None = None) -> Any | None:
             if callable(getter):
                 try:
                     return getter()
-                except Exception:  # noqa: BLE001 - probing a third-party estimator:
-                    # any failure just means this is not an XGBoost model, so fall through
-                    # to the next candidate.
+                # Probing a third-party estimator: any failure just means this is not an
+                # XGBoost model, so fall through to the next candidate.
+                except Exception:
                     logger.debug("get_booster() failed on %r", type(estimator), exc_info=True)
             if hasattr(estimator, "get_score") and hasattr(estimator, "predict"):
                 return estimator
@@ -124,8 +124,9 @@ def gain_importances(
     if booster is not None:
         try:
             raw = booster.get_score(importance_type="gain")
-        except Exception:  # noqa: BLE001 - third-party booster call; on any failure
-            # fall back to `feature_importances_` below rather than losing the report.
+        # Third-party booster call; on any failure fall back to `feature_importances_`
+        # below rather than losing the report.
+        except Exception:
             logger.debug("booster.get_score failed", exc_info=True)
             raw = {}
         for key, value in raw.items():

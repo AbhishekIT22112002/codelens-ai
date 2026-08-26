@@ -169,7 +169,7 @@ def _degree_centrality(graph: DependencyGraph) -> dict[str, float]:
     """Normalised total-degree centrality — the always-available fallback."""
     total = graph.node_count
     if total <= 1:
-        return {identifier: 0.0 for identifier in graph.node_ids()}
+        return dict.fromkeys(graph.node_ids(), 0.0)
     divisor = float(total - 1)
     return {
         identifier: round((incoming + outgoing) / divisor, 6)
@@ -260,7 +260,7 @@ def centrality(
         logger.warning("%s centrality failed (%s); using degree centrality", measure, exc)
         return _degree_centrality(graph)
 
-    result = {identifier: 0.0 for identifier in graph.node_ids()}
+    result = dict.fromkeys(graph.node_ids(), 0.0)
     for identifier, score in scores.items():
         result[identifier] = round(float(score), 6)
     return result
@@ -312,9 +312,9 @@ def _pagerank_fallback(
     if total == 0:
         return {}
     damping = min(0.99, max(0.0, float(alpha)))
-    ranks = {identifier: 1.0 / total for identifier in identifiers}
+    ranks = dict.fromkeys(identifiers, 1.0 / total)
     for _iteration in range(_PAGERANK_ITERATIONS):
-        updated = {identifier: (1.0 - damping) / total for identifier in identifiers}
+        updated = dict.fromkeys(identifiers, (1.0 - damping) / total)
         dangling = 0.0
         for identifier in identifiers:
             targets = adj.get(identifier, ())
@@ -412,7 +412,7 @@ def _longest_chain(graph: DependencyGraph, adj: dict[str, list[str]]) -> int:
         member: position for position, component in enumerate(components) for member in component
     }
     successors: dict[int, set[int]] = {position: set() for position in range(len(components))}
-    indegree: dict[int, int] = {position: 0 for position in range(len(components))}
+    indegree: dict[int, int] = dict.fromkeys(range(len(components)), 0)
     for source, targets in adj.items():
         origin = component_of.get(source)
         if origin is None:

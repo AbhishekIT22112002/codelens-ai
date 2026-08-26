@@ -36,7 +36,6 @@ import re
 import shutil
 import stat
 import subprocess
-import sys
 import tempfile
 import time
 from collections.abc import Iterator, Mapping, Sequence
@@ -556,11 +555,6 @@ def _rmtree_onexc(func: Any, path: str, _exc: BaseException) -> None:
             logger.debug("rmtree retry failed for %s: %s", path, retry_error)
 
 
-def _rmtree_onerror(func: Any, path: str, exc_info: Any) -> None:
-    """Legacy (<= 3.11) ``shutil.rmtree`` error handler."""
-    _rmtree_onexc(func, path, exc_info[1] if isinstance(exc_info, tuple) else RuntimeError())
-
-
 def remove_tree(path: str | Path, *, attempts: int = 3, retry_delay: float = 0.15) -> bool:
     """Delete a directory tree, tolerating read-only files and transient Windows locks.
 
@@ -583,10 +577,7 @@ def remove_tree(path: str | Path, *, attempts: int = 3, retry_delay: float = 0.1
 
     for attempt in range(1, max(1, attempts) + 1):
         try:
-            if sys.version_info >= (3, 12):
-                shutil.rmtree(target, onexc=_rmtree_onexc)
-            else:  # pragma: no cover - only on 3.11
-                shutil.rmtree(target, onerror=_rmtree_onerror)
+            shutil.rmtree(target, onexc=_rmtree_onexc)
         except Exception as exc:
             if attempt >= attempts:
                 logger.warning("could not remove %s after %d attempts: %s", target, attempt, exc)

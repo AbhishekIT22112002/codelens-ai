@@ -12,7 +12,7 @@ line-length = 100
 # The contract targets 3.12 in the container but requires all code to run on 3.11, which
 # is what CI verifies against. Pinning the floor stops pyupgrade proposing 3.12-only
 # syntax that would then fail there.
-target-version = "py311"
+target-version = "py312"
 src = ["."]
 extend-exclude = ["alembic/versions", ".venv", "build", "dist"]
 
@@ -36,7 +36,15 @@ ignore = [
     "SIM105",  # contextlib.suppress is not always clearer than try/except/pass
     "RUF012",  # ClassVar annotations are noisy on SQLAlchemy/pydantic models
     "RUF100",  # `noqa` codes may target rules that are not enabled in this config
-    "UP038",   # `isinstance(x, (A, B))` is faster than the PEP-604 form; rule deprecated
+    # `class X(str, Enum)` is deliberate. `StrEnum` is not equivalent: it changes
+    # `__str__`, so `f"{UserRole.OWNER}"` would go from "UserRole.OWNER" to "owner"
+    # everywhere it appears in a log line or an error message. That is a runtime
+    # behaviour change across the app in exchange for a style preference.
+    "UP042",
+    # PEP 695 type parameters (`class Page[T]`, `def f[T]()`). The codebase uses
+    # `Generic[T]` / `TypeVar` consistently; converting is churn with no benefit.
+    "UP046",
+    "UP047",
 ]
 
 [tool.ruff.lint.per-file-ignores]
@@ -63,7 +71,7 @@ docstring-code-format = true
 [tool.mypy]
 # Pinned to the 3.11 floor the contract requires, not the 3.12 the container runs, so
 # 3.12-only constructs are rejected here rather than in CI.
-python_version = "3.11"
+python_version = "3.12"
 files = ["app"]
 plugins = ["pydantic.mypy"]
 namespace_packages = true

@@ -1376,8 +1376,7 @@ def _mock_findings(records: Mapping[str, list[EvidenceRecord]]) -> list[dict[str
                 ),
                 "evidence": [symbol.raw],
                 "suggested_action": (
-                    f"Add a test that exercises {symbol.name} along the path this change "
-                    "modified."
+                    f"Add a test that exercises {symbol.name} along the path this change modified."
                 ),
                 "suggested_tests": [f"test_{_snake(symbol.name)}"],
             }
@@ -1562,8 +1561,7 @@ def _mock_markdown_summary(records: Mapping[str, list[EvidenceRecord]]) -> str:
     lines.extend(f"{index}. {item}" for index, item in enumerate(focus, start=1))
     lines.append("")
     lines.append(
-        "_Generated offline by CodeLens' deterministic evidence summariser "
-        "(`LLM_PROVIDER=mock`)._"
+        "_Generated offline by CodeLens' deterministic evidence summariser (`LLM_PROVIDER=mock`)._"
     )
     return "\n".join(lines)
 

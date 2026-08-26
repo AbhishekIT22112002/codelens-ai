@@ -407,7 +407,7 @@ VOYAGE_API = RepoSpec(
             end_line=79,
             complexity=6,
             signature=(
-                "async def finalize_voyage_endpoint(voyage_id: UUID, " "payload: FinalizeRequest)"
+                "async def finalize_voyage_endpoint(voyage_id: UUID, payload: FinalizeRequest)"
             ),
             docstring="Close out a voyage and publish its final draft report.",
             parameters=("voyage_id: UUID", "payload: FinalizeRequest"),
@@ -1922,7 +1922,7 @@ def _risk_breakdown() -> dict[str, Any]:
                 "(HIGH)."
             ),
             "total": (
-                "Overall risk 61.0/100 -> HIGH (bands: low <= 30, medium <= 60, " "high <= 80)."
+                "Overall risk 61.0/100 -> HIGH (bands: low <= 30, medium <= 60, high <= 80)."
             ),
         },
     }
@@ -1977,8 +1977,7 @@ def _analysis_signals() -> dict[str, Any]:
                     "ballast: float) -> DraftResult"
                 ),
                 "new_signature": (
-                    "def calculate_draft(self, displacement: float, density: float) "
-                    "-> DraftResult"
+                    "def calculate_draft(self, displacement: float, density: float) -> DraftResult"
                 ),
                 "added_parameters": [],
                 "removed_parameters": ["ballast"],
@@ -2075,7 +2074,7 @@ def _finding_specs() -> list[dict[str, Any]]:
             "status": FindingStatus.PUBLISHED,
             "symbol": HOT_SYMBOL,
             "title": (
-                "calculate_draft() dropped the ballast parameter but 4 callers " "still pass it"
+                "calculate_draft() dropped the ballast parameter but 4 callers still pass it"
             ),
             "message": (
                 "The `ballast` parameter was removed from `calculate_draft()`. Four call "
@@ -2200,8 +2199,7 @@ def _finding_specs() -> list[dict[str, Any]]:
             "symbol": "services.draft_service.DraftService._apply_ballast",
             "title": "_apply_ballast duplicates the tank summation in load_manifest",
             "message": (
-                "The tank-summation loop appears almost verbatim in "
-                "`CargoService.load_manifest`."
+                "The tank-summation loop appears almost verbatim in `CargoService.load_manifest`."
             ),
             "explanation": None,
             "evidence": ["src/services/cargo_service.py:96-108 contains a similar loop"],

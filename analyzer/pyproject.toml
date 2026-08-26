@@ -7,7 +7,7 @@ name = "codelens-analyzer"
 version = "0.1.0"
 description = "Code intelligence engine for CodeLens AI: tree-sitter parsing, symbol extraction, dependency graphs and metrics."
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 license = { text = "MIT" }
 authors = [{ name = "CodeLens AI" }]
 keywords = [
@@ -29,19 +29,19 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "tree-sitter==0.23.2",
-    "tree-sitter-python==0.23.6",
-    "tree-sitter-javascript==0.23.1",
+    "tree-sitter==0.26.0",
+    "tree-sitter-python==0.25.0",
+    "tree-sitter-javascript==0.25.0",
     "tree-sitter-typescript==0.23.2",
-    "networkx==3.4.2",
-    "GitPython==3.1.43",
+    "networkx==3.6.1",
+    "GitPython==3.1.60",
 ]
 
 [project.optional-dependencies]
 dev = [
-    "pytest==8.3.4",
-    "pytest-cov==6.0.0",
-    "ruff==0.8.4",
+    "pytest==9.1.1",
+    "pytest-cov==7.1.0",
+    "ruff==0.16.4",
 ]
 
 [project.urls]
@@ -63,7 +63,7 @@ namespaces = false
 
 [tool.ruff]
 line-length = 100
-target-version = "py311"
+target-version = "py312"
 src = ["codelens_analyzer", "tests"]
 # tests/fixtures is sample code the analyzer *parses*. It stands in for someone else's
 # repository, so it must keep the shape it was authored with — formatting it to our
@@ -106,7 +106,7 @@ line-ending = "lf"
 # defaults: no `ignore_missing_imports` (networkx ships no stubs) and no platform pin.
 # =====================================================================================
 [tool.mypy]
-python_version = "3.11"
+python_version = "3.12"
 files = ["codelens_analyzer"]
 # The analyzer ships inside a Linux container. Both process-tree kill helpers branch on
 # `os.name`, which mypy cannot narrow on the way it narrows `sys.platform`, so checking on

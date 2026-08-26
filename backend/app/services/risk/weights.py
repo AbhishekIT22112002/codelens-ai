@@ -357,7 +357,7 @@ def normalise_thresholds(
         if bound < 0.0:
             logger.warning("risk.thresholds.invalid_value", source=source, band=name, value=value)
             continue
-        candidate[name] = int(round(min(max(bound, 1.0), 99.0)))
+        candidate[name] = round(min(max(bound, 1.0), 99.0))
 
     low, medium, high = candidate["low"], candidate["medium"], candidate["high"]
     if not low < medium < high:

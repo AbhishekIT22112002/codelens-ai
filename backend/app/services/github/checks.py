@@ -313,11 +313,11 @@ class CheckRunPublisher:
         level = getattr(pr_analysis.risk_level, "value", pr_analysis.risk_level)
         score = pr_analysis.risk_score
         if level and score is not None:
-            title = f"Risk: {str(level).upper()} ({int(round(score))}/100)"
+            title = f"Risk: {str(level).upper()} ({round(score)}/100)"
         elif level:
             title = f"Risk: {str(level).upper()}"
         elif score is not None:
-            title = f"Risk score: {int(round(score))}/100"
+            title = f"Risk score: {round(score)}/100"
         else:
             title = "Analysis complete"
         return _clamp(
@@ -443,7 +443,7 @@ def _raw_details(finding: Finding) -> str:
         parts.append("Suggested action: " + sanitize(finding.suggested_action, limit=600))
     confidence = finding.confidence
     if isinstance(confidence, (int, float)):
-        parts.append(f"Confidence: {int(round(min(max(float(confidence), 0.0), 1.0) * 100))}%")
+        parts.append(f"Confidence: {round(min(max(float(confidence), 0.0), 1.0) * 100)}%")
     return "\n\n".join(part for part in parts if part)[:ANNOTATION_DETAILS_LIMIT]
 
 

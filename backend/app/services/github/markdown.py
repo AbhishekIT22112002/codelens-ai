@@ -290,7 +290,7 @@ def progress_bar(score: float | None, width: int = PROGRESS_BAR_WIDTH) -> str:
     if score is None:
         return "░" * slots
     clamped = min(max(float(score), 0.0), 100.0)
-    filled = int(round(clamped / 100.0 * slots))
+    filled = round(clamped / 100.0 * slots)
     return "█" * filled + "░" * (slots - filled)
 
 
@@ -305,7 +305,7 @@ def severity_counts(findings: Iterable[Finding]) -> dict[Severity, int]:
         first, including the zeroes so callers can render a stable badge row.
 
     """
-    counts: dict[Severity, int] = {severity: 0 for severity in _SEVERITIES_DESC}
+    counts: dict[Severity, int] = dict.fromkeys(_SEVERITIES_DESC, 0)
     for finding in findings:
         counts[_as_severity(getattr(finding, "severity", None))] += 1
     return counts
@@ -722,7 +722,7 @@ def _provenance(finding: Finding) -> str:
         parts.append(rule_id)
     confidence = _float_or_none(getattr(finding, "confidence", None))
     if confidence is not None:
-        parts.append(f"Confidence: {int(round(min(max(confidence, 0.0), 1.0) * 100))}%")
+        parts.append(f"Confidence: {round(min(max(confidence, 0.0), 1.0) * 100)}%")
     return " · ".join(parts)
 
 
@@ -783,7 +783,7 @@ def _int(obj: Any, attribute: str) -> int:
 
 def _score(value: float | None) -> str:
     """Render a ``0..100`` score without a decimal point."""
-    return "n/a" if value is None else str(int(round(min(max(value, 0.0), 100.0))))
+    return "n/a" if value is None else str(round(min(max(value, 0.0), 100.0)))
 
 
 def _short_sha(value: Any) -> str:

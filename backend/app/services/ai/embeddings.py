@@ -425,8 +425,7 @@ class SentenceTransformerEmbedder(_BaseEmbedder):
             from sentence_transformers import SentenceTransformer
         except ImportError as exc:
             raise RuntimeError(
-                "sentence-transformers is not installed; install it or set "
-                "EMBEDDING_PROVIDER=hash"
+                "sentence-transformers is not installed; install it or set EMBEDDING_PROVIDER=hash"
             ) from exc
         try:
             model = SentenceTransformer(self.model_name)
@@ -506,7 +505,7 @@ class _HTTPEmbedder(_BaseEmbedder):
         for vector in out:
             if len(vector) != self.dimension:
                 raise ValueError(
-                    f"{self.name} returned {len(vector)} dimensions, expected " f"{self.dimension}"
+                    f"{self.name} returned {len(vector)} dimensions, expected {self.dimension}"
                 )
         return out
 

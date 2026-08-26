@@ -236,7 +236,7 @@ def test_dynamic_import_records_the_literal_specifier(require_tree_sitter: None)
 def test_require_bindings_become_imports(require_tree_sitter: None) -> None:
     """A whole-module `require` is ``("*", alias)``; destructuring yields name pairs."""
     parsed = _parse(
-        'const path = require("path");\n' 'const { readFile, writeFile: write } = require("fs");\n',
+        'const path = require("path");\nconst { readFile, writeFile: write } = require("fs");\n',
         "src/legacy.js",
     )
     statements = _imports(parsed)

@@ -325,9 +325,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     except KeyboardInterrupt:  # pragma: no cover - interactive only
         print("interrupted", file=sys.stderr)
         return 130
-    except Exception as exc:  # noqa: BLE001 - top-level CLI guard: every failure
-        # becomes a message plus exit code 1 rather than a traceback. The traceback is
-        # still available at debug level.
+    # Top-level CLI guard: every failure becomes a message plus exit code 1 rather than
+    # a traceback. The traceback is still available at debug level.
+    except Exception as exc:
         logging.getLogger(__name__).debug("command failed", exc_info=True)
         print(f"error: {exc}", file=sys.stderr)
         return 1

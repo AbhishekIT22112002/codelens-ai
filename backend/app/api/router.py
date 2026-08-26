@@ -124,8 +124,7 @@ OPENAPI_TAGS: Final[list[dict[str, Any]]] = [
     {
         "name": TAG_JOBS,
         "description": (
-            "Poll a job, retry a failed one, or follow its progress live over "
-            "server-sent events."
+            "Poll a job, retry a failed one, or follow its progress live over server-sent events."
         ),
     },
     {

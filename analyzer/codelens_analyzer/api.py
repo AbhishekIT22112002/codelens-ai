@@ -848,7 +848,7 @@ def analyze_repository(
             except Exception as exc:  # pragma: no cover - detect_endpoints is defensive
                 _record(
                     errors,
-                    f"{parsed.path}: endpoint detection failed " f"({type(exc).__name__}: {exc})",
+                    f"{parsed.path}: endpoint detection failed ({type(exc).__name__}: {exc})",
                 )
                 continue
             endpoints.extend(parsed.endpoints)

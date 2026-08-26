@@ -12,11 +12,14 @@
 #      only runs the latter. CI runs both. This is not pedantry: ml/ once carried
 #      5 unformatted files that no gate was catching precisely because of that
 #      gap.
-#   2. Python is 3.11, not the 3.12 the container runs. Build contract section 0
-#      requires all code to also run on 3.11, and every package pins that floor
-#      (`requires-python = ">=3.11"`, ruff `target-version = "py311"`, mypy
-#      `python_version = "3.11"`). CI is where the floor is actually enforced.
-#      Do not raise it.
+#   2. Python 3.14 — the same version the container runs, so CI exercises the
+#      interpreter that ships. Note the SOURCE floor is lower on purpose:
+#      `requires-python = ">=3.12"`, ruff `target-version = "py312"` and mypy
+#      `python_version = "3.12"`. That is not an oversight. With the linters
+#      targeting 3.14, `ruff format` rewrites `except (A, B):` into PEP 758's
+#      `except A, B:` — 60 sites did exactly that once — which pins the source to
+#      an interpreter no older than 3.14 and buys nothing. Ship latest, keep the
+#      source portable.
 #   3. `alembic upgrade -> downgrade -> upgrade` gets its own job, because a
 #      migration that cannot be reversed is only discovered when you need it to
 #      be.
@@ -53,7 +56,7 @@ jobs:
   # without opening the log.
   # ----------------------------------------------------------------------------
   python:
-    name: python (3.11)
+    name: python (3.14)
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -97,10 +100,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Python 3.11
+      - name: Set up Python 3.14
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.14"
           cache: pip
           cache-dependency-path: |
             backend/requirements.txt
@@ -121,11 +124,15 @@ jobs:
         # packages and does not follow into their sources — the backend mypy gate
         # stays clean at exactly 130 source files, verified.
         #
-        # semgrep and pip-audit are deliberately NOT installed here. semgrep
-        # needs PyJWT 2.13 while the API pins 2.10.1, so backend/Dockerfile puts
-        # each in its own virtualenv under /opt/tools, and the security job below
-        # does the same. Never `pip install semgrep` alongside the API
-        # dependencies, and do not move them into requirements.txt.
+        # semgrep and pip-audit are still installed separately, in the security
+        # job below and in their own virtualenvs under /opt/tools in
+        # backend/Dockerfile. The original reason was a hard conflict — semgrep
+        # wanted PyJWT 2.13 while the API pinned 2.10.1 — and that specific
+        # conflict is now GONE, because the API pins 2.13.0 itself. The isolation
+        # is kept anyway: semgrep pulls a large, fast-moving dependency tree, and
+        # letting it resolve alongside the API dependencies invites the next
+        # version conflict rather than preventing it. Revisit deliberately if you
+        # want them merged.
         run: |
           python -m pip install --upgrade pip
           pip install \
@@ -288,10 +295,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Python 3.11
+      - name: Set up Python 3.14
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.14"
           cache: pip
           cache-dependency-path: backend/requirements.txt
 
@@ -340,10 +347,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Python 3.11
+      - name: Set up Python 3.14
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.14"
 
       - name: Install pip-audit into its own virtualenv
         # Isolated from the API dependencies, the same way backend/Dockerfile

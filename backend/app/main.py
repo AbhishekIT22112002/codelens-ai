@@ -55,7 +55,7 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
-from starlette.middleware.gzip import GZipMiddleware, GZipResponder
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app import __version__
@@ -82,7 +82,6 @@ __all__ = [
     "PrometheusMiddleware",
     "RateLimitMiddleware",
     "RequestContextMiddleware",
-    "SelectiveGZipMiddleware",
     "ServerErrorEnvelopeMiddleware",
     "app",
     "create_app",
@@ -109,11 +108,30 @@ COMPAT_API_PREFIX: Final[str] = "/api"
 #: mint a new ``path`` label value and the metric would grow without bound.
 UNMATCHED_ROUTE: Final[str] = "<unmatched>"
 
-#: Paths whose responses are never gzipped, keyed by media type. Compressing an SSE
-#: stream is not merely wasteful: Starlette's ``GZipResponder`` writes each chunk into a
-#: ``GzipFile`` without flushing, so frames sit in the compressor's buffer instead of
-#: reaching the browser, and ``GET /jobs/{job_id}/events`` silently stops being live.
-NON_COMPRESSIBLE_MEDIA_TYPES: Final[frozenset[str]] = frozenset({"text/event-stream"})
+#: Media types never worth gzipping, passed straight to Starlette's ``GZipMiddleware``.
+#:
+#: ``text/event-stream`` is the one that matters for correctness rather than efficiency: a
+#: compressor holds each chunk in its buffer instead of flushing it, so an SSE frame does
+#: not reach the browser and ``GET /jobs/{job_id}/events`` silently stops being live.
+#:
+#: Starlette >= 1.6 supports this natively via ``exclude_content_types`` and its own default
+#: already lists ``text/event-stream``. This project used to carry a ``GZipResponder``
+#: subclass to achieve the same thing; the subclass is gone. The list is still spelled out
+#: here rather than inherited so the intent survives a change to Starlette's default, and so
+#: the already-compressed formats keep their exclusion too.
+NON_COMPRESSIBLE_MEDIA_TYPES: Final[tuple[str, ...]] = (
+    "text/event-stream",
+    "application/gzip",
+    "application/x-gzip",
+    "application/zip",
+    "audio/*",
+    "image/avif",
+    "image/gif",
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "video/*",
+)
 
 #: Compress only responses worth compressing; below this a gzip header costs more than it
 #: saves. Graph and symbol payloads are far above it.
@@ -453,7 +471,7 @@ async def validation_error_handler(request: Request, exc: Exception) -> Response
     return _error_response(
         code="validation_error",
         message="The request payload failed validation.",
-        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         details=details,
         request_id=request_id,
     )
@@ -943,67 +961,6 @@ class ServerErrorEnvelopeMiddleware:
             await response(scope, receive, send)
 
 
-class _SelectiveGZipResponder(GZipResponder):
-    """A :class:`~starlette.middleware.gzip.GZipResponder` that skips some media types.
-
-    The base class already has a pass-through path for responses that set their own
-    ``Content-Encoding``; declaring the response pre-encoded is how this reuses it
-    without duplicating Starlette's compression logic.
-    """
-
-    def __init__(
-        self,
-        app: ASGIApp,
-        minimum_size: int,
-        compresslevel: int,
-        excluded_media_types: frozenset[str],
-    ) -> None:
-        super().__init__(app, minimum_size, compresslevel=compresslevel)
-        self._excluded_media_types = excluded_media_types
-
-    async def send_with_gzip(self, message: Message) -> None:
-        """Divert excluded media types onto the responder's pass-through path."""
-        if message["type"] == "http.response.start" and not self.started:
-            media_type = Headers(raw=message["headers"]).get("content-type", "")
-            if media_type.split(";", 1)[0].strip().lower() in self._excluded_media_types:
-                self.initial_message = message
-                self.content_encoding_set = True
-                return
-        await super().send_with_gzip(message)
-
-
-class SelectiveGZipMiddleware(GZipMiddleware):
-    """GZip, except for streaming media types.
-
-    Identical to :class:`~starlette.middleware.gzip.GZipMiddleware` apart from
-    ``excluded_media_types``. See :data:`NON_COMPRESSIBLE_MEDIA_TYPES` for why
-    ``text/event-stream`` has to be on that list.
-    """
-
-    def __init__(
-        self,
-        app: ASGIApp,
-        minimum_size: int = GZIP_MINIMUM_SIZE,
-        compresslevel: int = GZIP_COMPRESS_LEVEL,
-        excluded_media_types: frozenset[str] = NON_COMPRESSIBLE_MEDIA_TYPES,
-    ) -> None:
-        super().__init__(app, minimum_size=minimum_size, compresslevel=compresslevel)
-        self.excluded_media_types = frozenset(item.lower() for item in excluded_media_types)
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        """Compress the response unless the client or the media type says otherwise."""
-        if scope["type"] == "http" and "gzip" in Headers(scope=scope).get("accept-encoding", ""):
-            responder = _SelectiveGZipResponder(
-                self.app,
-                self.minimum_size,
-                self.compresslevel,
-                self.excluded_media_types,
-            )
-            await responder(scope, receive, send)
-            return
-        await self.app(scope, receive, send)
-
-
 def _cors_middleware() -> Middleware | None:
     """Build the CORS middleware from settings, or ``None`` when no origin is allowed.
 
@@ -1093,7 +1050,14 @@ def _build_middleware() -> list[Middleware]:
     if cors is not None:
         stack.append(cors)
 
-    stack.append(Middleware(SelectiveGZipMiddleware))
+    stack.append(
+        Middleware(
+            GZipMiddleware,
+            minimum_size=GZIP_MINIMUM_SIZE,
+            compresslevel=GZIP_COMPRESS_LEVEL,
+            exclude_content_types=NON_COMPRESSIBLE_MEDIA_TYPES,
+        )
+    )
 
     if settings.rate_limit_per_minute > 0:
         stack.append(

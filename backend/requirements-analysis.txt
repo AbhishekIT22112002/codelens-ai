@@ -17,12 +17,12 @@
 # `npx --no-install` so they can never fetch anything at analysis time.
 
 # Python linting -> FindingCategory.LINT / COMPLEXITY / PERFORMANCE
-ruff==0.8.4
+ruff==0.16.4
 
 # Python type checking -> FindingCategory.TYPE_ERROR
 # Run with --ignore-missing-imports --no-site-packages so it never needs the analysed
 # project's own dependencies installed.
-mypy==1.14.0
+mypy==2.3.1
 
 # NOT HERE: semgrep and pip-audit.
 #

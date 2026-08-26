@@ -22,9 +22,9 @@ from __future__ import annotations
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
-from sqlalchemy import Select, or_, select, update
+from sqlalchemy import CursorResult, Select, or_, select, update
 
 from app.core.logging import get_logger
 from app.core.metrics import ANALYSIS_DURATION, JOBS_IN_FLIGHT, QUEUE_LATENCY
@@ -414,18 +414,23 @@ class JobRepo(BaseRepo[AnalysisJob]):
         expires_at = now + lifetime
 
         self.db.flush()
-        result = self.db.execute(
-            update(AnalysisJob)
-            .where(
-                AnalysisJob.id == job.id,
-                AnalysisJob.status.notin_(_terminal_statuses()),
-                or_(
-                    AnalysisJob.locked_by.is_(None),
-                    AnalysisJob.lock_expires_at < now,
-                ),
-            )
-            .values(locked_by=str(worker_id), locked_at=now, lock_expires_at=expires_at)
-            .execution_options(synchronize_session=False)
+        # SQLAlchemy types `Session.execute` as `Result[Any]`, but `rowcount` lives on
+        # `CursorResult`, which is what a DML statement actually returns at runtime.
+        result = cast(
+            "CursorResult[Any]",
+            self.db.execute(
+                update(AnalysisJob)
+                .where(
+                    AnalysisJob.id == job.id,
+                    AnalysisJob.status.notin_(_terminal_statuses()),
+                    or_(
+                        AnalysisJob.locked_by.is_(None),
+                        AnalysisJob.lock_expires_at < now,
+                    ),
+                )
+                .values(locked_by=str(worker_id), locked_at=now, lock_expires_at=expires_at)
+                .execution_options(synchronize_session=False)
+            ),
         )
         claimed = bool(result.rowcount)
         self.db.expire(job)

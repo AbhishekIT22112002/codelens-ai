@@ -16,9 +16,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import CursorResult, delete, func, select
 from sqlalchemy.exc import IntegrityError
 
 from app.core.logging import get_logger
@@ -229,13 +229,18 @@ class WebhookEventRepo(BaseRepo[WebhookEvent]):
             The number of rows deleted.
 
         """
-        result = self.db.execute(
-            delete(WebhookEvent)
-            .where(
-                WebhookEvent.processed.is_(True),
-                WebhookEvent.received_at < cutoff,
-            )
-            .execution_options(synchronize_session=False)
+        # SQLAlchemy types `Session.execute` as `Result[Any]`, but `rowcount` lives on
+        # `CursorResult`, which is what a DML statement actually returns at runtime.
+        result = cast(
+            "CursorResult[Any]",
+            self.db.execute(
+                delete(WebhookEvent)
+                .where(
+                    WebhookEvent.processed.is_(True),
+                    WebhookEvent.received_at < cutoff,
+                )
+                .execution_options(synchronize_session=False)
+            ),
         )
         self.db.flush()
         deleted = int(result.rowcount or 0)
