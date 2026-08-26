@@ -23,6 +23,6 @@ mypy==1.14.0
 
 # --- Type stubs ----------------------------------------------------------------------
 types-requests==2.32.0.20241016
-types-PyYAML==6.0.12.20241230
+types-PyYAML==6.0.12.20260815
 types-python-dateutil==2.9.0.20241206
 celery-types==0.22.0
