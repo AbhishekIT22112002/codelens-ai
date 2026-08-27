@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.models.enums import AnalysisStatus, JobStatus, JobType, RiskLevel
 
@@ -98,6 +99,43 @@ class SignalsRead(BaseModel):
     deleted_public_symbols: list[str] = Field(default_factory=list)
     blast_radius: int = 0
     tools_skipped: list[str] = Field(default_factory=list)
+
+    @field_validator("tools_skipped", mode="before")
+    @classmethod
+    def _accept_reason_mapping(cls, value: Any) -> Any:
+        """Accept the ``{tool: reason}`` mapping the producer actually writes.
+
+        ``AnalysisSignals.tools_skipped`` is a mapping of tool name to why it was
+        skipped; this field is a list of names. Validating the real payload therefore
+        raised, and every endpoint that serialises an analysis had to remember to
+        flatten it first. One did. The repository detail endpoint did not, so any
+        repository whose latest analysis had skipped a tool -- which is most of them,
+        since eslint is skipped on a Python-only diff -- answered 500 with
+        "An unexpected internal error occurred".
+
+        Normalising here means the shape is handled once, at the boundary that declares
+        it, rather than at each of the callers that happen to remember.
+
+        The reasons are not discarded: they stay on the model under
+        ``tools_skipped_reasons`` because this schema is ``extra="allow"``.
+        """
+        if isinstance(value, Mapping):
+            return sorted(str(tool) for tool in value)
+        return value
+
+    @model_validator(mode="before")
+    @classmethod
+    def _keep_skip_reasons(cls, data: Any) -> Any:
+        """Preserve the skip reasons alongside the flattened names."""
+        if isinstance(data, Mapping):
+            skipped = data.get("tools_skipped")
+            if isinstance(skipped, Mapping) and "tools_skipped_reasons" not in data:
+                merged = dict(data)
+                merged["tools_skipped_reasons"] = {
+                    str(tool): str(reason) for tool, reason in skipped.items()
+                }
+                return merged
+        return data
 
 
 class JobRead(BaseModel):

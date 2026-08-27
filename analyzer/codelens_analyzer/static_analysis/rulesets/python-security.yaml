@@ -1,0 +1,230 @@
+# CodeLens bundled semgrep rules — Python.
+#
+# WHY THESE ARE WRITTEN HERE RATHER THAN PULLED FROM THE REGISTRY
+#
+# `semgrep --config=p/…` downloads rules at scan time. That is a network call from the
+# analysis worker, on every pull request, to a third party — which the rest of this
+# package goes out of its way to avoid (ADR-0013: analysed code is never executed and
+# the scan never reaches the network). It also makes the result non-reproducible: the
+# same commit can score differently on two days because the registry changed underneath.
+#
+# So the rules are vendored, reviewed and versioned with the code. `--config <dir>`
+# against this directory never touches the network.
+#
+# WHAT BELONGS HERE
+#
+# Only findings worth interrupting a human for, and only ones that can be stated
+# precisely. A rule that fires on healthy code is worse than no rule: reviewers learn to
+# skim past the whole tool. Style and correctness are already covered by ruff and mypy,
+# which run alongside — this file is for the security classes neither of them looks at.
+
+rules:
+  # ---------------------------------------------------------------------------------
+  # Injection
+  # ---------------------------------------------------------------------------------
+  - id: codelens.python.sql-built-by-string-interpolation
+    mode: taint
+    languages: [python]
+    severity: ERROR
+    message: >-
+      SQL is being assembled by string interpolation and then executed. Any value
+      interpolated into the statement is parsed as SQL, so a quote or a semicolon in it
+      rewrites the query. Pass the values as bound parameters instead —
+      `text("... WHERE id = :id")` with `{"id": value}` — which sends them out of band
+      where they can never be parsed as SQL.
+    metadata:
+      cwe: "CWE-89: Improper Neutralization of Special Elements used in an SQL Command"
+      category: security
+      confidence: HIGH
+    # The source is any dynamically built string; the SINK is what makes it dangerous.
+    #
+    # An earlier version also required the string to contain a SQL keyword, via a
+    # metavariable-regex on $FMT. That silently never matched the f-string branch --
+    # `f"..."` binds no $FMT -- so the most common way to write this bug was the one case
+    # the rule could not see. Filtering on the sink instead is simpler and stricter: a
+    # string only reaches `text()` or `.execute()` because it IS the query.
+    pattern-sources:
+      - pattern-either:
+          - pattern: 'f"..."'
+          - pattern: '$FMT % $ARGS'
+          - pattern: '$FMT.format(...)'
+          - pattern: '$A + $B'
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: 'text(...)'
+              - pattern: 'sqlalchemy.text(...)'
+              - pattern: '$CURSOR.execute(...)'
+              - pattern: '$CURSOR.executemany(...)'
+              - pattern: '$CONN.exec_driver_sql(...)'
+
+  - id: codelens.python.sql-f-string-direct
+    languages: [python]
+    severity: ERROR
+    message: >-
+      An f-string containing SQL is passed straight to the database. Interpolated values
+      become part of the statement, so anything containing a quote changes what the query
+      does. Use bound parameters.
+    metadata:
+      cwe: "CWE-89: Improper Neutralization of Special Elements used in an SQL Command"
+      category: security
+      confidence: HIGH
+    patterns:
+      - pattern-either:
+          - pattern: 'text(f"...")'
+          - pattern: '$X.execute(f"...")'
+          - pattern: '$X.execute(text(f"..."))'
+
+  - id: codelens.python.shell-injection-risk
+    languages: [python]
+    severity: ERROR
+    message: >-
+      A subprocess is run through the shell. With `shell=True` the command is a string the
+      shell re-parses, so any interpolated value can add `;`, `&&` or a pipe and run
+      something else. Pass the command as a list of arguments and drop `shell=True`.
+    metadata:
+      cwe: "CWE-78: Improper Neutralization of Special Elements used in an OS Command"
+      category: security
+      confidence: HIGH
+    patterns:
+      - pattern-either:
+          - pattern: 'subprocess.run(..., shell=True, ...)'
+          - pattern: 'subprocess.Popen(..., shell=True, ...)'
+          - pattern: 'subprocess.call(..., shell=True, ...)'
+          - pattern: 'subprocess.check_output(..., shell=True, ...)'
+          - pattern: 'os.system(...)'
+          - pattern: 'os.popen(...)'
+
+  - id: codelens.python.eval-or-exec
+    languages: [python]
+    severity: ERROR
+    message: >-
+      `eval` / `exec` runs whatever string it is given as Python. If any part of that
+      string can be influenced from outside, this is arbitrary code execution. Parse the
+      value explicitly instead — `json.loads`, `ast.literal_eval`, or an explicit mapping.
+    metadata:
+      cwe: "CWE-95: Eval Injection"
+      category: security
+      confidence: MEDIUM
+    pattern-either:
+      - pattern: 'eval(...)'
+      - pattern: 'exec(...)'
+
+  # ---------------------------------------------------------------------------------
+  # Secrets
+  # ---------------------------------------------------------------------------------
+  - id: codelens.python.hardcoded-credential
+    languages: [python]
+    severity: ERROR
+    message: >-
+      A credential is hardcoded in source. Anyone with read access to the repository has
+      it, it is in every clone and in the git history for good, and rotating it means a
+      code change. Read it from the environment or a secret store, and rotate this one —
+      committing it has already exposed it.
+    metadata:
+      cwe: "CWE-798: Use of Hard-coded Credentials"
+      category: security
+      confidence: HIGH
+    patterns:
+      - pattern: '$NAME = "..."'
+      # One regex rather than several: it must LOOK like a credential, must not be one of
+      # the *_PATH / *_FILE names that hold a location rather than a value, and must not
+      # be an obvious placeholder. Splitting these across several metavariable-regex
+      # blocks reads better but semgrep ANDs them anyway, and one expression keeps the
+      # exclusions visible next to the thing they exclude.
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: ^(?!DEV_|TEST_|FAKE_|DUMMY_|EXAMPLE_|_)(?!.*(?:_PATH|_FILE|_NAME|_ENV|_VAR|_HEADER|_FIELD|_PREFIX)$)(?i).*(secret|token|password|passwd|api_?key|access_?key|private_?key|credential).*$
+      - pattern-not: '$NAME = ""'
+
+  - id: codelens.python.provider-key-literal
+    languages: [python]
+    severity: ERROR
+    message: >-
+      This looks like a live provider key committed to source. Treat it as compromised:
+      rotate it now, then read the replacement from the environment.
+    metadata:
+      cwe: "CWE-798: Use of Hard-coded Credentials"
+      category: security
+      confidence: HIGH
+    patterns:
+      - pattern-regex: >-
+          (sk_live_[0-9a-zA-Z]{16,}|rk_live_[0-9a-zA-Z]{16,}|AKIA[0-9A-Z]{16}|ghp_[0-9a-zA-Z]{30,}|gho_[0-9a-zA-Z]{30,}|github_pat_[0-9a-zA-Z_]{30,}|xox[baprs]-[0-9a-zA-Z-]{10,}|AIza[0-9A-Za-z\-_]{30,})
+
+  # ---------------------------------------------------------------------------------
+  # Transport and trust
+  # ---------------------------------------------------------------------------------
+  - id: codelens.python.tls-verification-disabled
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Certificate verification is turned off, so this connection accepts any certificate
+      and cannot tell the real host from someone in the middle of it. If this exists to
+      work around a self-signed certificate, trust that certificate explicitly with
+      `verify="/path/to/ca.pem"` rather than trusting everything.
+    metadata:
+      cwe: "CWE-295: Improper Certificate Validation"
+      category: security
+      confidence: HIGH
+    pattern-either:
+      - pattern: 'requests.$M(..., verify=False, ...)'
+      - pattern: 'httpx.$M(..., verify=False, ...)'
+      - pattern: 'httpx.Client(..., verify=False, ...)'
+      - pattern: 'httpx.AsyncClient(..., verify=False, ...)'
+      - pattern: 'ssl._create_unverified_context(...)'
+
+  - id: codelens.python.jwt-decoded-without-verification
+    languages: [python]
+    severity: ERROR
+    message: >-
+      This decodes a JWT without checking its signature, which means the claims inside are
+      whatever the caller chose to put there. Anyone can mint a token for any user. Verify
+      the signature, or if the intent really is to read an untrusted token, say so with a
+      name that makes that obvious.
+    metadata:
+      cwe: "CWE-347: Improper Verification of Cryptographic Signature"
+      category: security
+      confidence: HIGH
+    pattern-either:
+      - pattern: 'jwt.decode(..., verify=False, ...)'
+      - pattern: 'jwt.decode(..., options={..., "verify_signature": False, ...}, ...)'
+
+  # ---------------------------------------------------------------------------------
+  # Deserialisation and crypto
+  # ---------------------------------------------------------------------------------
+  - id: codelens.python.unsafe-deserialization
+    languages: [python]
+    severity: ERROR
+    message: >-
+      This deserialiser can construct arbitrary objects and call arbitrary code while
+      loading, so feeding it untrusted bytes is remote code execution. Use `json` for data
+      you did not produce, or `yaml.safe_load` for YAML.
+    metadata:
+      cwe: "CWE-502: Deserialization of Untrusted Data"
+      category: security
+      confidence: MEDIUM
+    pattern-either:
+      - pattern: 'pickle.load(...)'
+      - pattern: 'pickle.loads(...)'
+      - pattern: 'cPickle.loads(...)'
+      - pattern: 'yaml.load($X)'
+      - pattern: 'yaml.load($X, Loader=yaml.Loader)'
+      - pattern: 'yaml.load($X, Loader=yaml.UnsafeLoader)'
+      - pattern: 'marshal.loads(...)'
+
+  - id: codelens.python.weak-hash-for-secret
+    languages: [python]
+    severity: WARNING
+    message: >-
+      MD5 and SHA-1 are broken for anything security-bearing, and both are fast, which is
+      exactly wrong for a password. Use `bcrypt`, `scrypt` or `argon2` for passwords, and
+      SHA-256 or better for integrity.
+    metadata:
+      cwe: "CWE-327: Use of a Broken or Risky Cryptographic Algorithm"
+      category: security
+      confidence: MEDIUM
+    patterns:
+      - pattern-either:
+          - pattern: 'hashlib.md5(...)'
+          - pattern: 'hashlib.sha1(...)'
+      - pattern-not-inside: hashlib.md5(..., usedforsecurity=False, ...)

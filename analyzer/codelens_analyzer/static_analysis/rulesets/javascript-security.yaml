@@ -1,0 +1,157 @@
+# CodeLens bundled semgrep rules — JavaScript and TypeScript.
+#
+# See python-security.yaml for why these are vendored rather than fetched from the
+# registry. Same bar applies: only findings worth interrupting a human for, and only
+# ones that can be stated precisely. ESLint already covers style and most correctness.
+
+rules:
+  # ---------------------------------------------------------------------------------
+  # Injection
+  # ---------------------------------------------------------------------------------
+  - id: codelens.js.sql-built-by-string-interpolation
+    mode: taint
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      SQL is being assembled with a template literal or concatenation and then executed.
+      Anything interpolated is parsed as SQL, so a quote in it rewrites the query. Use the
+      driver's parameter placeholders — `query('… WHERE id = $1', [id])` for pg,
+      `query('… WHERE id = ?', [id])` for mysql — which send values out of band.
+    metadata:
+      cwe: "CWE-89: Improper Neutralization of Special Elements used in an SQL Command"
+      category: security
+      confidence: HIGH
+    # Any dynamically built string; the sink is what makes it dangerous. See the Python
+    # rule for why a SQL-keyword filter on the source was removed -- a template literal
+    # binds no metavariable, so the filter blinded the rule to the common case.
+    pattern-sources:
+      - pattern-either:
+          - pattern: '`...`'
+          - pattern: '$A + $B'
+    pattern-sinks:
+      - pattern-either:
+          - pattern: '$DB.query(...)'
+          - pattern: '$DB.execute(...)'
+          - pattern: '$DB.raw(...)'
+          - pattern: '$DB.$X.findRaw(...)'
+          - pattern: 'sequelize.query(...)'
+
+  - id: codelens.js.command-injection
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      A shell command is built from a string. `exec` hands it to a shell, so an
+      interpolated value can add `;` or a pipe and run something else. Use `execFile` or
+      `spawn` with the arguments as an array, which never involves a shell.
+    metadata:
+      cwe: "CWE-78: Improper Neutralization of Special Elements used in an OS Command"
+      category: security
+      confidence: HIGH
+    pattern-either:
+      - pattern: 'child_process.exec(`...`, ...)'
+      - pattern: 'child_process.execSync(`...`, ...)'
+      - pattern: 'exec(`...`, ...)'
+      - pattern: 'execSync(`...`, ...)'
+
+  - id: codelens.js.eval-or-function-constructor
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      `eval` and `new Function` run whatever string they are given. If any part of it can
+      be influenced from outside, that is arbitrary code execution. Parse the value
+      explicitly — `JSON.parse`, or an explicit lookup table.
+    metadata:
+      cwe: "CWE-95: Eval Injection"
+      category: security
+      confidence: MEDIUM
+    pattern-either:
+      - pattern: 'eval(...)'
+      - pattern: 'new Function(...)'
+
+  # ---------------------------------------------------------------------------------
+  # Secrets
+  # ---------------------------------------------------------------------------------
+  - id: codelens.js.hardcoded-credential
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      A credential is hardcoded in source. Anyone with repository access has it, it is in
+      every clone and in the git history for good, and rotating it means a code change.
+      Read it from the environment, and rotate this one — committing it exposed it.
+    metadata:
+      cwe: "CWE-798: Use of Hard-coded Credentials"
+      category: security
+      confidence: HIGH
+    patterns:
+      - pattern-either:
+          - pattern: 'const $NAME = "..."'
+          - pattern: 'let $NAME = "..."'
+          - pattern: 'var $NAME = "..."'
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: ^(?!DEV_|TEST_|FAKE_|DUMMY_|EXAMPLE_|_)(?i).*(secret|token|password|passwd|apikey|api_key|accesskey|access_key|privatekey|private_key|credential).*$
+      - pattern-not: 'const $NAME = ""'
+      - pattern-not: 'const $NAME = process.env.$E'
+
+  - id: codelens.js.provider-key-literal
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      This looks like a live provider key committed to source. Treat it as compromised:
+      rotate it now, then read the replacement from the environment.
+    metadata:
+      cwe: "CWE-798: Use of Hard-coded Credentials"
+      category: security
+      confidence: HIGH
+    patterns:
+      - pattern-regex: >-
+          (sk_live_[0-9a-zA-Z]{16,}|rk_live_[0-9a-zA-Z]{16,}|AKIA[0-9A-Z]{16}|ghp_[0-9a-zA-Z]{30,}|github_pat_[0-9a-zA-Z_]{30,}|xox[baprs]-[0-9a-zA-Z-]{10,}|AIza[0-9A-Za-z\-_]{30,})
+
+  # ---------------------------------------------------------------------------------
+  # Web surface
+  # ---------------------------------------------------------------------------------
+  - id: codelens.js.tls-verification-disabled
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      Certificate verification is turned off, so this connection accepts any certificate
+      and cannot distinguish the real host from someone intercepting it. Trust the
+      specific certificate instead of trusting everything.
+    metadata:
+      cwe: "CWE-295: Improper Certificate Validation"
+      category: security
+      confidence: HIGH
+    pattern-either:
+      - pattern: 'process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"'
+      - pattern: '$X = { ..., rejectUnauthorized: false, ... }'
+      - pattern: 'new https.Agent({ ..., rejectUnauthorized: false, ... })'
+
+  - id: codelens.js.jwt-verified-with-none-algorithm
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      Accepting the `none` algorithm means a token needs no valid signature at all —
+      anyone can mint one for any user. Pin the algorithms you actually issue, e.g.
+      `{ algorithms: ["HS256"] }`.
+    metadata:
+      cwe: "CWE-347: Improper Verification of Cryptographic Signature"
+      category: security
+      confidence: HIGH
+    pattern-either:
+      - pattern: 'jwt.verify(..., { ..., algorithms: [..., "none", ...], ... }, ...)'
+      - pattern: 'jwt.decode($T, { ..., complete: true, ... })'
+
+  - id: codelens.js.express-cors-wide-open-with-credentials
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      Reflecting any origin while allowing credentials lets any site on the internet make
+      authenticated requests as your logged-in users and read the responses. List the
+      origins you actually serve.
+    metadata:
+      cwe: "CWE-942: Permissive Cross-domain Policy with Untrusted Domains"
+      category: security
+      confidence: HIGH
+    pattern-either:
+      - pattern: 'cors({ ..., origin: true, ..., credentials: true, ... })'
+      - pattern: 'cors({ ..., origin: "*", ..., credentials: true, ... })'

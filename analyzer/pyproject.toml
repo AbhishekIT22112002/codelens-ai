@@ -64,6 +64,13 @@ Documentation = "https://github.com/codelens-ai/codelens/tree/main/docs"
 [tool.setuptools]
 zip-safe = false
 
+# The bundled semgrep rules are DATA, not Python, so `packages.find` alone does not ship
+# them -- the wheel installs without them and SemgrepTool falls back to
+# skipped_reason="no offline ruleset", silently scoring every repository as having no
+# security findings. Without this line the rules exist only in the source tree.
+[tool.setuptools.package-data]
+codelens_analyzer = ["static_analysis/rulesets/*.yaml"]
+
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["codelens_analyzer*"]

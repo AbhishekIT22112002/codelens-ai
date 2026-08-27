@@ -576,10 +576,29 @@ def run_pull_request_analysis(db: Session, job: AnalysisJob) -> PRAnalysis:
         _persist_findings(db, context)
         db.commit()
 
+        # Store the analysis BEFORE publishing it.
+        #
+        # These two used to be the other way round, and the review GitHub received was
+        # rendered from an analysis whose scores had not been written yet: every comment
+        # said "Risk: not scored", "0 files changed" and "0 symbols affected" while the
+        # database held 34.22, 2 and 10. The findings list looked right because it is
+        # passed to the renderer directly rather than read off the analysis, which is
+        # what made the bug survive -- the part of the comment people read was correct.
+        #
+        # _publish's own docstring already assumed this order: "Non-essential: the
+        # analysis is already stored."
+        analysis = _complete(db, context, started)
+        context.analysis = analysis
+
         _stage(db, job, JobStatus.PUBLISHING, PR_PROGRESS)
         _publish(db, context)
 
-        analysis = _complete(db, context, started)
+        # The check run id is only known once publish has started the check run, so it
+        # is the one field that genuinely cannot be written before publishing.
+        if context.check_run_id and analysis.check_run_id != context.check_run_id:
+            PRAnalysisRepo(db).set_check_run(analysis, int(context.check_run_id))
+            db.commit()
+
         _stage(db, job, JobStatus.COMPLETED, PR_PROGRESS)
         return analysis
     except Exception as exc:
