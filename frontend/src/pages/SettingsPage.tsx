@@ -531,6 +531,28 @@ export default function SettingsPage(): React.JSX.Element {
                       </SimpleTooltip>
                     </TableCell>
                     <TableCell className="text-right">
+                      <Button variant="ghost" size="sm" asChild>
+                        {/*
+                          Where the installation actually lives. Everything else on this
+                          row is CodeLens's own record of it; people asked to confirm the
+                          App really is on their GitHub account, and to reach the page
+                          that grants or revokes repositories. Only GitHub can show that.
+                          Org installations live under a different path than user ones.
+                        */}
+                        <a
+                          href={
+                            installation.account_type === "Organization"
+                              ? `https://github.com/organizations/${installation.account_login}/settings/installations/${String(installation.installation_id)}`
+                              : `https://github.com/settings/installations/${String(installation.installation_id)}`
+                          }
+                          target="_blank"
+                          rel="noreferrer noopener"
+                          aria-label={`View this installation on GitHub for ${installation.account_login}`}
+                        >
+                          <ExternalLink aria-hidden="true" />
+                          View on GitHub
+                        </a>
+                      </Button>
                       <Button
                         variant="outline"
                         size="sm"

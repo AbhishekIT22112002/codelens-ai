@@ -27,9 +27,11 @@ import {
   Crosshair,
   Download,
   FileJson,
+  Expand,
   Image as ImageIcon,
   Maximize2,
   RefreshCw,
+  Shrink,
   Undo2,
 } from "lucide-react";
 import * as React from "react";
@@ -175,6 +177,10 @@ export interface GraphControlsProps {
   isFetching?: boolean;
   /** Zoom and pan so everything fits. */
   onFitView?: () => void;
+  /** Whether the graph is currently filling the screen. */
+  expanded?: boolean;
+  /** Toggle the full-screen graph. Omit to hide the control. */
+  onToggleExpand?: () => void;
   /** Re-request the current slice. */
   onRefresh?: () => void;
   onExportPng?: () => void;
@@ -191,6 +197,8 @@ export function GraphControls({
   repositoryNodeCount,
   isFetching = false,
   onFitView,
+  expanded = false,
+  onToggleExpand,
   onRefresh,
   onExportPng,
   onExportJson,
@@ -374,6 +382,30 @@ export function GraphControls({
               <Maximize2 className="size-4" aria-hidden="true" />
             </Button>
           </SimpleTooltip>
+
+          {onToggleExpand === undefined ? null : (
+            <SimpleTooltip
+              label={
+                expanded
+                  ? "Exit full screen (Esc)."
+                  : "Fill the screen with the graph. Large repositories are far easier to read."
+              }
+            >
+              <Button
+                variant={expanded ? "default" : "outline"}
+                size="sm"
+                onClick={onToggleExpand}
+                aria-pressed={expanded}
+              >
+                {expanded ? (
+                  <Shrink className="size-3.5" aria-hidden="true" />
+                ) : (
+                  <Expand className="size-3.5" aria-hidden="true" />
+                )}
+                {expanded ? "Exit" : "Expand"}
+              </Button>
+            </SimpleTooltip>
+          )}
 
           <SimpleTooltip label="Re-request this slice.">
             <Button

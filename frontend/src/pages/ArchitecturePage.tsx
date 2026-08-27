@@ -38,6 +38,8 @@ import { useQueries } from "@tanstack/react-query";
 import { Panel } from "@xyflow/react";
 import { Boxes, Crosshair, Network, X } from "lucide-react";
 import * as React from "react";
+
+import { cn } from "@/lib/utils";
 import { Link, useParams } from "react-router-dom";
 
 import { graph as graphApi } from "@/api";
@@ -304,6 +306,24 @@ export default function ArchitecturePage(): React.JSX.Element {
 
   /* ---- Handlers -------------------------------------------------------- */
 
+  // Full-screen graph. The dependency graph is the one view where the page chrome
+  // costs more than it gives: 11k symbols in a 400px-tall box is unreadable. Rendering
+  // the whole page fixed to the viewport hands that space to the canvas, which is
+  // already `flex-1`, without the browser Fullscreen API -- that drops out of the tab
+  // and takes the app's own header with it.
+  const [expanded, setExpanded] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!expanded) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setExpanded(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [expanded]);
+
   const handleSelectFromList = React.useCallback(
     (nodeId: string) => {
       selectNode(nodeId);
@@ -478,7 +498,12 @@ export default function ArchitecturePage(): React.JSX.Element {
   /* ---- The screen ------------------------------------------------------ */
 
   return (
-    <div className="flex h-full min-h-[38rem] flex-col gap-3 p-4">
+    <div
+      className={cn(
+        "flex h-full min-h-[38rem] flex-col gap-3 p-4",
+        expanded && "fixed inset-0 z-50 h-screen min-h-0 overflow-hidden bg-background",
+      )}
+    >
       {/* Header ---------------------------------------------------------- */}
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
@@ -538,6 +563,10 @@ export default function ArchitecturePage(): React.JSX.Element {
         repositoryNodeCount={merged.stats?.total_nodes}
         isFetching={isFetching}
         onFitView={handleFitView}
+        expanded={expanded}
+        onToggleExpand={() => {
+          setExpanded((open) => !open);
+        }}
         onRefresh={handleRefresh}
         onExportPng={handleExportPng}
         onExportJson={handleExportJson}
@@ -578,7 +607,7 @@ export default function ArchitecturePage(): React.JSX.Element {
                     selectNode(null);
                   }
             }
-            className="max-h-[32rem] lg:max-h-none lg:flex-1"
+            className="min-h-[17rem] max-h-[32rem] lg:max-h-none lg:flex-1"
           />
           <CycleWarnings
             cycles={merged.cycles}
