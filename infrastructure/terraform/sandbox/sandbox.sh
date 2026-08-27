@@ -37,6 +37,14 @@ awsx() {
   MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' PYTHONIOENCODING=utf-8 PYTHONUTF8=1     command aws "$@"
 }
 
+# Scoping that suppression to awsx only works if it is not ALREADY set in the
+# environment. An inherited MSYS_NO_PATHCONV=1 -- easily left exported from an earlier
+# aws command in the same shell -- silently breaks `git -C /c/...` and `zip /c/...`,
+# whose paths DO need converting, and package() then fails with
+# `fatal: cannot change to '/c/...'`. Drop it so this script behaves identically
+# whatever the caller exported.
+unset MSYS_NO_PATHCONV MSYS2_ARG_CONV_EXCL
+
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$HERE"
 
