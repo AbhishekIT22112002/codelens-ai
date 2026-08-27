@@ -63,14 +63,32 @@ import { RISK_COLORS } from "@/lib/constants";
 import { formatNumber, truncateMiddle } from "@/lib/format";
 import { riskLevelFromScore, riskTone } from "@/lib/risk";
 import { cn } from "@/lib/utils";
-import type { HighRiskModule, PullRequest, PullRequestListParams, Repository, UUID } from "@/types";
+import type {
+  HighRiskModule,
+  PullRequest,
+  PullRequestListParams,
+  Repository,
+  RepositoryHealth,
+  UUID,
+} from "@/types";
 
 /* -------------------------------------------------------------------------- */
 /* Tuning                                                                     */
 /* -------------------------------------------------------------------------- */
 
 /** Repositories the cross-repository aggregates are composed over. */
-const DASHBOARD_REPOSITORY_LIMIT = 12;
+// Every connected repository, not the first twelve.
+//
+// The dashboard used to fetch 12 and fan a pull-request request out to each. Two things
+// were wrong with that. Repositories are ordered by full_name, so on an account with 48
+// the dashboard could only ever see the alphabetically-first quarter -- an open pull
+// request on anything later simply did not appear, with nothing to suggest it existed.
+// And it cost 12 requests to learn a number the list already knows.
+//
+// RepositoryRead.open_pr_count now comes back with the list, so the count needs no
+// requests at all and the rows are fetched only from repositories that actually have
+// one. On a typical account that is one request instead of twelve, and it sees all 48.
+const DASHBOARD_REPOSITORY_LIMIT = 100;
 
 /** Open pull requests read per repository, for the risk average and the table. */
 const OPEN_PR_SAMPLE = 20;
@@ -203,8 +221,13 @@ export default function DashboardPage(): React.JSX.Element {
 
   /* ---- Fan-out -------------------------------------------------------- */
 
+  // Only repositories that actually have an open pull request are asked for the rows.
+  const withOpenPullRequests = repositories.filter(
+    (repository) => (repository.open_pr_count ?? 0) > 0,
+  );
+
   const pullRequestResults = useQueries({
-    queries: repositories.map((repository) => ({
+    queries: withOpenPullRequests.map((repository) => ({
       queryKey: queryKeys.pullRequests.list(repository.id, OPEN_PR_PARAMS),
       queryFn: () => pullRequestsApi.list(repository.id, OPEN_PR_PARAMS),
       // One toast per repository would bury the page; the tiles degrade instead.
@@ -212,8 +235,13 @@ export default function DashboardPage(): React.JSX.Element {
     })),
   });
 
+  // Health is a real endpoint with no cheaper source, so it stays a fan-out -- but only
+  // over repositories that have been indexed. There is nothing to score before that, and
+  // on a fresh account that is the difference between 48 requests and none.
+  const scorable = repositories.filter((repository) => repository.last_indexed_at != null);
+
   const healthResults = useQueries({
-    queries: repositories.map((repository) => ({
+    queries: scorable.map((repository) => ({
       queryKey: queryKeys.repositories.health(repository.id),
       queryFn: () => repositoriesApi.health(repository.id),
       meta: { silenceError: true },
@@ -225,8 +253,11 @@ export default function DashboardPage(): React.JSX.Element {
 
   /* ---- Aggregates ----------------------------------------------------- */
 
-  const openPullRequests = pullRequestResults.reduce(
-    (sum, result) => sum + (result.data?.total ?? 0),
+  // Summed from the list payload rather than from the fan-out, so the headline number is
+  // right even while the rows are still loading -- and right for every repository, not
+  // just the ones a request was made for.
+  const openPullRequests = repositories.reduce(
+    (sum, repository) => sum + (repository.open_pr_count ?? 0),
     0,
   );
 
@@ -261,9 +292,20 @@ export default function DashboardPage(): React.JSX.Element {
     repositoryNames[repository.id] = repository.full_name;
   }
 
+  // Keyed by id, not by position. healthResults is built from `scorable` (indexed
+  // repositories only), so indexing it with a position in `repositories` would attach
+  // one repository's hotspots to another the moment any repository is un-indexed.
+  const healthByRepository = new Map<UUID, RepositoryHealth>();
+  scorable.forEach((repository, index) => {
+    const data = healthResults[index]?.data;
+    if (data !== undefined) {
+      healthByRepository.set(repository.id, data);
+    }
+  });
+
   const watchEntries: WatchEntry[] = repositories
-    .flatMap((repository, index) =>
-      (healthResults[index]?.data?.high_risk_modules ?? []).map((module) => ({
+    .flatMap((repository) =>
+      (healthByRepository.get(repository.id)?.high_risk_modules ?? []).map((module) => ({
         repository,
         module,
       })),

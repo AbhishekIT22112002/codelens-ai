@@ -31,6 +31,7 @@ from urllib.parse import urlencode, urlsplit
 
 from fastapi import APIRouter, Path, Query, status
 from fastapi.responses import RedirectResponse
+from sqlalchemy import select
 
 from app.api.deps import AdminUser, CurrentUser, OrgDep, SessionDep
 from app.core.config import settings
@@ -38,9 +39,14 @@ from app.core.errors import AuthError, ExternalServiceError, NotFoundError
 from app.core.logging import get_logger
 from app.core.security import generate_state_token, verify_state_token
 from app.models.github_installation import GitHubInstallation
+from app.models.repository import Repository
 from app.repositories.installation import InstallationRepo
 from app.repositories.organization import OrganizationRepo
-from app.schemas.github import InstallationRead, InstallUrlResponse
+from app.schemas.github import (
+    GitHubRepositorySummary,
+    InstallationRead,
+    InstallUrlResponse,
+)
 from app.schemas.repository import RepositoryRead
 from app.services.github.app_auth import GitHubAppAuth
 from app.services.github.client import GitHubClient
@@ -49,6 +55,11 @@ from app.services.github.installation_sync import sync_installation_repositories
 __all__ = ["DEFAULT_POST_INSTALL_PATH", "router"]
 
 logger = get_logger(__name__)
+
+#: Upper bound on one "what could I import" listing. An installation granted access to
+#: every repository in a large org can see thousands; the screen is for choosing, not for
+#: paging through an inventory.
+AVAILABLE_REPOSITORY_LIMIT: Final[int] = 500
 
 router = APIRouter()
 
@@ -428,7 +439,6 @@ def install_callback(
         NotFoundError: 404 — the organization named by the state no longer exists.
         ExternalServiceError: 503 ``github_not_configured``, or 502 when GitHub refused.
     """
-    from app.workers.tasks import sync_installation as sync_installation_task
 
     data = verify_state_token(state or "")
     try:
@@ -476,7 +486,17 @@ def install_callback(
     db.commit()
 
     # Committed first, dispatched second -- see the docstring.
-    sync_installation_task.delay(str(installation.installation_id))
+    # NOT dispatched any more.
+    #
+    # This used to import every repository the installation could see, the moment it was
+    # installed. On an account with fifty repositories that is fifty rows nobody chose,
+    # and it makes connecting the App look like it helped itself to the whole account.
+    #
+    # The installation is recorded here; what to analyse is picked afterwards from
+    # GET /github/installations/{id}/available -- one at a time, or all at once from the
+    # same screen when that is genuinely what is wanted.
+    #
+    # sync_installation_task.delay(str(installation.installation_id))
 
     logger.info(
         "github_installation_connected",
@@ -536,6 +556,86 @@ def list_installations(
         include_deleted=include_deleted,
     )
     return [InstallationRead.model_validate(row) for row in rows]
+
+
+@router.get(
+    "/github/installations/{installation_id}/available",
+    response_model=list[GitHubRepositorySummary],
+    summary="List repositories the installation can see",
+    responses={
+        401: {"description": "Missing, expired or invalid bearer token."},
+        404: {"description": "No such installation for the caller's organization."},
+        503: {"description": "No GitHub App credentials are configured."},
+    },
+)
+def available_repositories(
+    installation_id: str,
+    db: SessionDep,
+    organization: OrgDep,
+    user: CurrentUser,
+) -> list[GitHubRepositorySummary]:
+    """Show what could be imported, without importing any of it.
+
+    Installing the App used to import every repository it could see. On an account with
+    fifty that is fifty rows nobody asked for, each of which the user then has to
+    understand, ignore or delete -- and CodeLens looks like it has helped itself to the
+    whole account. Connecting an App and choosing what to analyse are two different
+    decisions, and this endpoint is what lets the second one be made deliberately.
+
+    Reads only. Nothing here writes a repository row; ``POST /repositories`` does that,
+    one at a time, and ``POST .../sync`` does it for everything at once when that is
+    genuinely what the user wants.
+
+    ``is_connected`` marks the ones already tracked, so the list can show them as
+    imported rather than offering to import them twice.
+
+    Requires: any authenticated, active member of the organization.
+    """
+    installation = _resolve_installation(db, organization.id, installation_id)
+
+    auth = GitHubAppAuth()
+    with auth.installation_client(int(installation.installation_id)) as client:
+        raw = client.list_installation_repositories(max_items=AVAILABLE_REPOSITORY_LIMIT)
+
+    # One query for the ids already tracked, rather than a lookup per row.
+    connected: set[int] = set(
+        db.execute(
+            select(Repository.github_repo_id).where(Repository.organization_id == organization.id)
+        )
+        .scalars()
+        .all()
+    )
+
+    summaries: list[GitHubRepositorySummary] = []
+    for repo in raw:
+        github_id = repo.get("id")
+        if github_id is None:
+            continue
+        owner = (repo.get("owner") or {}).get("login") or ""
+        summaries.append(
+            GitHubRepositorySummary(
+                id=int(github_id),
+                full_name=str(repo.get("full_name") or ""),
+                name=str(repo.get("name") or ""),
+                owner=str(owner),
+                private=bool(repo.get("private", False)),
+                default_branch=str(repo.get("default_branch") or "main"),
+                html_url=str(repo.get("html_url") or ""),
+                language=repo.get("language"),
+                description=repo.get("description"),
+                updated_at=repo.get("updated_at"),
+                is_connected=int(github_id) in connected,
+            )
+        )
+
+    summaries.sort(key=lambda item: item.full_name.lower())
+    logger.info(
+        "github_available_repositories_listed",
+        installation_id=str(installation.id),
+        seen=len(summaries),
+        connected=sum(1 for item in summaries if item.is_connected),
+    )
+    return summaries
 
 
 @router.post(
