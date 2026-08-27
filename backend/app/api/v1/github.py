@@ -31,7 +31,7 @@ from urllib.parse import urlencode, urlsplit
 
 from fastapi import APIRouter, Path, Query, status
 from fastapi.responses import RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.api.deps import AdminUser, CurrentUser, OrgDep, SessionDep
 from app.core.config import settings
@@ -40,6 +40,7 @@ from app.core.logging import get_logger
 from app.core.security import generate_state_token, verify_state_token
 from app.models.github_installation import GitHubInstallation
 from app.models.repository import Repository
+from app.models.user import User
 from app.repositories.installation import InstallationRepo
 from app.repositories.organization import OrganizationRepo
 from app.schemas.github import (
@@ -479,10 +480,69 @@ def install_callback(
             service="github",
         )
 
-    installation, created = InstallationRepo(db).upsert_from_webhook(
+    installations = InstallationRepo(db)
+    installation, created = installations.upsert_from_webhook(
         payload,
         organization_id=organization_id,
     )
+    if installation is None:
+        # Unreachable: upsert only declines when no tenant was supplied, and one always
+        # is here. Asserted rather than assumed, because the return became optional for
+        # the webhook's sake and a silent None would be a 500 further down.
+        raise ExternalServiceError(
+            "The installation could not be recorded.",
+            service="github",
+            details={"installation_id": str(installation_id)},
+        )
+
+    # Claim the installation for the organisation that actually completed this flow.
+    #
+    # `organization_id` above is only honoured when the row is NEW, and it usually is
+    # not: GitHub delivers `installation.created` to the webhook before it redirects the
+    # browser here, and that handler has no signed state to read a tenant from -- so it
+    # falls back to get_or_create_for_github_account and parks the installation on a
+    # brand-new organisation named after the GitHub login, with no users in it.
+    #
+    # The result is silent and total. The person who just installed the App is sitting in
+    # their real organisation, which now has no installation at all, so the connect screen
+    # keeps asking them to install something they can see is installed. Observed exactly
+    # once and it cost a tester their whole first session: org "Hora" created 13:49:14,
+    # stub org "amitosh2002" created 13:49:25, installation attached to the stub.
+    #
+    # The signed state is the better authority -- it proves an authenticated member of
+    # this organisation started the flow, and GitHub only hands installation_id to
+    # whoever actually performed the installation.
+    #
+    # Only a stub is taken over, never a tenant with members. Moving an installation
+    # between two real organisations is not something a redirect should be able to do.
+    if installation.organization_id != organization_id:
+        occupants = (
+            db.execute(
+                select(func.count())
+                .select_from(User)
+                .where(User.organization_id == installation.organization_id)
+            ).scalar_one()
+            or 0
+        )
+        if occupants == 0:
+            stranded = installation.organization_id
+            installations.update(installation, organization_id=organization_id)
+            logger.info(
+                "github_installation_reclaimed",
+                installation_id=installation.installation_id,
+                from_organization_id=str(stranded),
+                to_organization_id=str(organization_id),
+                reason="webhook_created_stub_organization",
+            )
+        else:
+            logger.warning(
+                "github_installation_owned_elsewhere",
+                installation_id=installation.installation_id,
+                owner_organization_id=str(installation.organization_id),
+                requesting_organization_id=str(organization_id),
+                occupants=occupants,
+            )
+
     db.commit()
 
     # Committed first, dispatched second -- see the docstring.

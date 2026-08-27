@@ -175,7 +175,8 @@ class InstallationRepo(BaseRepo[GitHubInstallation]):
         payload: Mapping[str, Any],
         *,
         organization_id: uuid.UUID | None = None,
-    ) -> tuple[GitHubInstallation, bool]:
+        create_organization: bool = True,
+    ) -> tuple[GitHubInstallation | None, bool]:
         """Create or refresh an installation from a GitHub payload.
 
         Idempotent by ``installation_id``, so a redelivered ``installation``
@@ -192,10 +193,15 @@ class InstallationRepo(BaseRepo[GitHubInstallation]):
             payload: The webhook body, or just its ``installation`` object.
             organization_id: Tenant to attach a *new* installation to.  Ignored
                 for an installation that already exists.
+            create_organization: Whether a tenant may be invented from the payload
+                when the installation is new and ``organization_id`` is ``None``.
+                Webhook callers pass ``False``; see below.
 
         Returns:
             ``(installation, created)`` -- ``created`` is ``True`` only when a
-            new row was inserted.
+            new row was inserted.  ``installation`` is ``None`` only when the
+            installation is new, no tenant was supplied, and
+            ``create_organization`` is ``False``.
 
         Raises:
             ValueError: If the payload carries no installation id.
@@ -229,6 +235,21 @@ class InstallationRepo(BaseRepo[GitHubInstallation]):
             fields["deleted_at"] = None
             self.update(existing, **fields)
             return existing, False
+
+        if organization_id is None and not create_organization:
+            # Nothing to attach this to, and guessing is worse than waiting.
+            #
+            # The installation webhook has no signed state, so the only tenant it can
+            # name is one derived from the GitHub account -- which is a guess, and on a
+            # real signup it is the wrong guess. GitHub delivers installation.created
+            # before it redirects the browser, so the guess would land first and the
+            # person who just installed the App would be sitting in their own
+            # organisation looking at a screen asking them to install it.
+            #
+            # The browser callback arrives moments later carrying a signed state that
+            # names the tenant for certain. Letting it do the creating is the whole fix;
+            # this returns None and the caller logs it.
+            return None, False
 
         if organization_id is None:
             organization = OrganizationRepo(self.db).get_or_create_for_github_account(

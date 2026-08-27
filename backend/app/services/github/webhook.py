@@ -371,7 +371,23 @@ def _handle_installation(db: Session, event: WebhookEvent) -> AnalysisJob | None
     installations = InstallationRepo(db)
 
     if action in INSTALLATION_UPSERT_ACTIONS:
-        installation, created = installations.upsert_from_webhook(event.payload)
+        # create_organization=False: a webhook may refresh an installation it already
+        # knows, but it may not decide which tenant a NEW one belongs to. It has no
+        # signed state, so the only answer it could give is one guessed from the GitHub
+        # account -- and because GitHub delivers this event before redirecting the
+        # browser, that guess would win the race against the truth.
+        installation, created = installations.upsert_from_webhook(
+            event.payload,
+            create_organization=False,
+        )
+        if installation is None:
+            logger.info(
+                "webhook_installation_deferred",
+                action=action,
+                reason="no_tenant_yet",
+                detail="waiting for the install callback, which carries a signed tenant",
+            )
+            return None
         logger.info(
             "webhook_installation_upserted",
             installation_id=installation.installation_id,
