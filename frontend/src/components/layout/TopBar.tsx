@@ -12,7 +12,7 @@
  * whole reason it exists: a palette nobody knows about is a palette nobody uses.
  */
 
-import { LogOut, Menu, Monitor, Moon, Search, Settings, Sun, type LucideIcon } from "lucide-react";
+import { HelpCircle, LogOut, Menu, Monitor, Moon, Search, Settings, Sun, type LucideIcon } from "lucide-react";
 import * as React from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -92,6 +92,8 @@ export interface TopBarProps {
   onOpenSidebar?: () => void;
   /** Open the command palette. */
   onOpenPalette: () => void;
+  /** Open the per-page help panel (also Ctrl+H). */
+  onOpenHelp?: () => void;
 }
 
 export function TopBar({
@@ -100,6 +102,7 @@ export function TopBar({
   pullRequestId,
   onOpenSidebar,
   onOpenPalette,
+  onOpenHelp,
 }: TopBarProps): React.JSX.Element {
   const location = useLocation();
   const navigate = useNavigate();
@@ -286,6 +289,20 @@ export function TopBar({
       >
         <Search aria-hidden="true" />
       </Button>
+
+      {/* Help -------------------------------------------------------------- */}
+      {onOpenHelp === undefined ? null : (
+        <SimpleTooltip label="How to read this page (?)">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="How to read this page"
+            onClick={onOpenHelp}
+          >
+            <HelpCircle aria-hidden="true" />
+          </Button>
+        </SimpleTooltip>
+      )}
 
       {/* Theme ------------------------------------------------------------ */}
       <DropdownMenu>

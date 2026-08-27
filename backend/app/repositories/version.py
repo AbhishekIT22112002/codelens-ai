@@ -22,6 +22,8 @@ from sqlalchemy import Select, delete, or_, select
 
 from app.core.logging import get_logger
 from app.models.enums import RepositoryVersionStatus
+from app.models.file import File
+from app.models.relationship import Relationship
 from app.models.repository import Repository
 from app.models.repository_version import RepositoryVersion
 from app.repositories.base import BaseRepo, redact_error
@@ -185,6 +187,38 @@ class VersionRepo(BaseRepo[RepositoryVersion]):
         return list(self.db.execute(stmt).scalars().all())
 
     # ----------------------------------------------------------------- writes --
+
+    def clear_index(self, version_id: uuid.UUID) -> int:
+        """Delete everything a previous index wrote for this snapshot.
+
+        ``create_pending`` is idempotent on the version ROW -- a retried job gets the
+        existing snapshot back rather than tripping the ``(repository_id, commit_sha)``
+        unique constraint. That is only half of idempotent: the snapshot still has the
+        files, symbols and edges the previous attempt inserted, so the next
+        ``bulk_insert`` collides on ``(repository_version_id, path)``:
+
+            duplicate key value violates unique constraint
+            "uq_files_repository_version_id_path"
+
+        Which is what any re-analysis of an already-indexed commit hit -- a retry after a
+        crash, a cancel followed by a retry, or simply pressing Analyze twice.
+
+        Deleting ``files`` cascades to symbols and to both metrics tables; relationships
+        carry their own ``repository_version_id`` and are removed directly. Vector points
+        are keyed by version too and are replaced by the indexer's own upsert.
+
+        Returns:
+            Rows deleted from ``files`` -- zero on a genuinely fresh snapshot.
+        """
+        self.db.execute(
+            delete(Relationship).where(Relationship.repository_version_id == version_id)
+        )
+        result = self.db.execute(delete(File).where(File.repository_version_id == version_id))
+        self.db.flush()
+        deleted = int(result.rowcount or 0)
+        if deleted:
+            logger.info("version.index_cleared", version_id=str(version_id), files=deleted)
+        return deleted
 
     def create_pending(
         self,

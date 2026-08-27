@@ -486,16 +486,39 @@ def get_repository_health(repository: RepoDep, db: SessionDep) -> RepositoryHeal
     security_score = _security_score(analyses)
     risk_score = _mean((_risk_of(analysis) for analysis in analyses), default=0.0)
 
+    # Only score what was actually measured.
+    #
+    # risk and security are both derived from recent PR analyses. With none -- a
+    # repository that has been indexed but never had a pull request reviewed -- risk
+    # defaults to 0 and security to 100, and the old formula read those as a perfect
+    # result: 0.35*(100-0) + 0.15*100 = 50 points awarded for the absence of evidence.
+    # A freshly connected repository scored 78 before anything had been checked, which
+    # is worse than no number at all because it looks like a verdict.
+    #
+    # So the weights are re-normalised over the components that have evidence behind
+    # them. Complexity and tests always do -- they come from the index itself. Risk and
+    # security only count once at least one analysis exists. `unmeasured` names what was
+    # left out so the UI can say so rather than implying a clean bill of health.
+    measured: dict[str, float] = {
+        "complexity": 100.0 - complexity_score,
+        "tests": test_score,
+    }
+    unmeasured: list[str] = []
+    if analyses:
+        measured["risk"] = 100.0 - risk_score
+        measured["security"] = security_score
+    else:
+        unmeasured = ["risk", "security"]
+
+    total_weight = sum(HEALTH_WEIGHTS[name] for name in measured)
     health_score = _clamp(
-        HEALTH_WEIGHTS["risk"] * (100.0 - risk_score)
-        + HEALTH_WEIGHTS["complexity"] * (100.0 - complexity_score)
-        + HEALTH_WEIGHTS["tests"] * test_score
-        + HEALTH_WEIGHTS["security"] * security_score
+        sum(HEALTH_WEIGHTS[name] * value for name, value in measured.items()) / total_weight
     )
 
     return RepositoryHealth(
         repository_id=repository.id,
         health_score=round(health_score, 2),
+        unmeasured=unmeasured,
         risk_score=round(risk_score, 2),
         complexity_score=round(complexity_score, 2),
         security_score=round(security_score, 2),

@@ -26,6 +26,7 @@ from typing import Any, cast
 
 from sqlalchemy import CursorResult, Select, or_, select, update
 
+from app.core.errors import AnalysisError
 from app.core.logging import get_logger
 from app.core.metrics import ANALYSIS_DURATION, JOBS_IN_FLIGHT, QUEUE_LATENCY
 from app.core.pagination import DEFAULT_PAGE, DEFAULT_PAGE_SIZE
@@ -288,6 +289,63 @@ class JobRepo(BaseRepo[AnalysisJob]):
             The updated job.
 
         """
+        # Terminal means terminal.
+        #
+        # POST /jobs/{id}/cancel marks the row cancelled and asks Celery to revoke, but a
+        # worker already inside the analysis is deliberately not killed -- SIGTERM to a
+        # prefork child mid-transaction is how an index gets half-written. So the worker
+        # keeps running, and without this it would finish, transition to COMPLETED and
+        # overwrite the cancellation: the user pressed Stop, refreshed, and found a
+        # completed analysis with a score.
+        #
+        # Every stage boundary goes through transition(), which makes this the one place
+        # that turns "cancelled" into "and therefore stop":
+        #
+        #   * a move to a NON-terminal status raises, so the next stage boundary after
+        #     the cancel unwinds the task through its normal error path and the finally
+        #     block releases the lock;
+        #   * a move to another TERMINAL status is a silent no-op, because _record_failure
+        #     runs on the way out and would otherwise rewrite CANCELLED as FAILED.
+        #
+        # It also protects the ordinary races -- a duplicate delivery finishing a job
+        # that already failed, a reaper and a worker both deciding at once.
+        requested = status if isinstance(status, JobStatus) else JobStatus(str(status))
+
+        # Read the status back from the DATABASE, not from `job`.
+        #
+        # The cancel is written by the API in its own session and committed. The worker
+        # loaded this job at the start of the task and its identity-map copy still says
+        # `parsing`, so checking job.status here sees the stale value and the analysis
+        # runs to completion regardless -- which is exactly what happened the first time
+        # this guard was written.
+        #
+        # A column query rather than session.refresh(): refresh would discard whatever
+        # the caller has already set on the instance, and under READ COMMITTED a fresh
+        # statement sees the other transaction's commit, which is all this needs.
+        live_status = self.db.execute(
+            select(AnalysisJob.status).where(AnalysisJob.id == job.id)
+        ).scalar_one_or_none()
+        current = live_status if live_status is not None else job.status
+
+        if current in TERMINAL_JOB_STATUSES:
+            if requested in TERMINAL_JOB_STATUSES:
+                logger.info(
+                    "job_transition_ignored",
+                    job_id=str(job.id),
+                    current=current.value,
+                    requested=requested.value,
+                    reason="already_terminal",
+                )
+                return job
+            raise AnalysisError(
+                f"Job {job.id} is {current.value} and will not be resumed.",
+                details={
+                    "job_id": str(job.id),
+                    "status": current.value,
+                    "stage": stage,
+                },
+            )
+
         new_status = JobStatus(status)
         now = datetime.now(tz=UTC)
         values: dict[str, Any] = dict(fields)

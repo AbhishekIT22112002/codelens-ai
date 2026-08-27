@@ -783,6 +783,12 @@ def index_version(
     versions = VersionRepo(db)
     versions.mark(version, RepositoryVersionStatus.INDEXING)
 
+    # Re-indexing a commit that was already indexed -- a retry, a cancel then retry, or
+    # Analyze pressed twice -- reuses the same snapshot row, so anything the previous
+    # attempt wrote has to go before this one inserts. Without it the first bulk_insert
+    # dies on the (repository_version_id, path) unique constraint.
+    versions.clear_index(version.id)
+
     analysis = analyze_repository(
         checkout,
         limits=repo_limits(),

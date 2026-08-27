@@ -215,6 +215,14 @@ class RepositoryHealth(BaseModel):
 
     repository_id: UUID | None = None
     health_score: float = Field(default=0.0, ge=0.0, le=100.0)
+
+    #: Components with no evidence behind them, excluded from ``health_score``.
+    #:
+    #: ``risk`` and ``security`` are computed from recent pull request analyses, so a
+    #: repository that has been indexed but never had a pull request reviewed has no
+    #: value for either. They are named here rather than reported as 0 and 100, which
+    #: read as a perfect score for the absence of data.
+    unmeasured: list[str] = Field(default_factory=list)
     risk_score: float = Field(default=0.0, ge=0.0, le=100.0)
     complexity_score: float = Field(default=0.0, ge=0.0, le=100.0)
     security_score: float = Field(default=0.0, ge=0.0, le=100.0)

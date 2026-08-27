@@ -30,6 +30,8 @@ import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
 import { Outlet, useMatches } from "react-router-dom";
 
+import { HelpDialog, useHelpShortcut } from "@/components/layout/HelpDialog";
+
 import { auth as authApi, repositories as repositoriesApi } from "@/api";
 import { queryKeys } from "@/app/query-keys";
 import { CommandPalette } from "@/components/layout/CommandPalette";
@@ -119,6 +121,12 @@ export function AppShell(): React.JSX.Element {
 
   /* ---- Handlers ------------------------------------------------------- */
 
+  const [helpOpen, setHelpOpen] = React.useState(false);
+  const toggleHelp = React.useCallback(() => {
+    setHelpOpen((previous) => !previous);
+  }, []);
+  useHelpShortcut(toggleHelp);
+
   const openPalette = React.useCallback(() => {
     setCommandPaletteOpen(true);
   }, [setCommandPaletteOpen]);
@@ -177,6 +185,7 @@ export function AppShell(): React.JSX.Element {
           pullRequestId={pullRequestId}
           onOpenSidebar={openMobileNav}
           onOpenPalette={openPalette}
+          onOpenHelp={toggleHelp}
         />
 
         {repositoryId === undefined ? null : (
@@ -191,6 +200,8 @@ export function AppShell(): React.JSX.Element {
         <main id="main-content" className="min-h-0 flex-1 overflow-y-auto">
           <Outlet />
         </main>
+
+        <HelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
       </div>
 
       <CommandPalette repositoryId={repositoryId} repository={repository} />
