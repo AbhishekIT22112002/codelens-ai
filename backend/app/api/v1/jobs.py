@@ -202,6 +202,94 @@ def list_repository_jobs(
 
 
 # ======================================================================================
+# Cancel
+# ======================================================================================
+
+
+@router.post(
+    "/jobs/{job_id}/cancel",
+    response_model=JobRead,
+    summary="Cancel a queued or running job",
+    responses={
+        401: {"description": "Missing, expired or invalid bearer token."},
+        404: {"description": "No such job in the caller's organization."},
+        409: {"description": "The job has already finished."},
+    },
+)
+def cancel_job(job: JobDep, db: SessionDep, user: CurrentUser) -> JobRead:
+    """Stop a job that is queued or in flight.
+
+    Until this existed the dashboard's only "stop" was the client giving up polling
+    after fifteen minutes -- which said "the job may still be running", because it was.
+    Refreshing re-attached to it and it looked like the analysis had restarted itself.
+
+    Cancellation is recorded first and revoked second, and that order matters. The row
+    moving to ``cancelled`` is what every reader believes: the poll, the SSE stream, the
+    reaper (which will not requeue a terminal job) and any worker that later tries to
+    claim it. The Celery revoke is best effort on top -- it stops a task that has not
+    started yet, and asks a running one to stop at its next checkpoint.
+
+    A worker already inside the analysis is not killed. ``terminate=True`` on a prefork
+    pool sends SIGTERM to a child that may be holding a database transaction or a
+    half-written index, and a corrupted snapshot is a worse outcome than an analysis
+    that runs for another minute before noticing. It releases its lock and finds the job
+    terminal when it goes to write the result.
+
+    Refused with **409** once the job is terminal: a completed analysis has an answer
+    and there is nothing left to stop.
+
+    Requires: any authenticated, active member of the organization that owns the job's
+    repository.
+    """
+    if job.status in TERMINAL_JOB_STATUSES:
+        raise ConflictError(
+            "This job has already finished and cannot be cancelled.",
+            code="job_already_terminal",
+            details={"job_id": str(job.id), "status": job.status.value},
+        )
+
+    previous = job.status.value
+    celery_task_id = job.celery_task_id
+
+    jobs = JobRepo(db)
+    updated = jobs.transition(
+        job,
+        JobStatus.CANCELLED,
+        stage="cancelled",
+        error=f"Cancelled by {user.email} from {previous}.",
+        error_type="Cancelled",
+        # Release the claim in the same statement that ends the job, so nothing can
+        # observe a terminal job that still looks locked.
+        locked_by=None,
+        locked_at=None,
+        lock_expires_at=None,
+    )
+    db.commit()
+
+    if celery_task_id:
+        try:
+            from app.core.celery_app import celery_app
+
+            celery_app.control.revoke(celery_task_id, terminate=False)
+        except Exception as exc:  # noqa: BLE001 - the row is already authoritative
+            logger.warning(
+                "job_revoke_failed",
+                job_id=str(job.id),
+                celery_task_id=celery_task_id,
+                error=str(exc)[:200],
+            )
+
+    logger.info(
+        "job_cancelled",
+        job_id=str(job.id),
+        previous_status=previous,
+        user_id=str(user.id),
+        celery_task_id=celery_task_id,
+    )
+    return JobRead.model_validate(updated)
+
+
+# ======================================================================================
 # Retry
 # ======================================================================================
 

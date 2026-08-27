@@ -38,7 +38,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import { SimpleTooltip } from "@/components/ui/tooltip";
-import { useJobPolling, useRetryJob } from "@/hooks/useJobPolling";
+import { useCancelJob, useJobPolling, useRetryJob } from "@/hooks/useJobPolling";
 import { JOB_STAGES, JOB_STATUS_LABELS, JOB_TYPE_LABELS, POLL_INTERVAL_MS } from "@/lib/constants";
 import { formatDuration, formatNumber, formatSha } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -252,6 +252,7 @@ export function AnalysisProgress({
   } = useJobPolling(jobId, { repositoryId, pullRequestId, onTerminal });
 
   const retry = useRetryJob();
+  const cancel = useCancelJob();
 
   // A failed job's status carries no position in the ladder, so the last stage seen running
   // is remembered and the cross lands on the step that actually broke.
@@ -270,6 +271,9 @@ export function AnalysisProgress({
   const failed = status === "failed" || status === "dead_letter";
   const cancelled = status === "cancelled";
   const completed = status === "completed";
+  // Terminal means "will never move again on its own" -- the same set the server
+  // treats as terminal. Stop is only meaningful before that.
+  const terminal = failed || cancelled || completed;
   const failedIndex = lastActiveIndexRef.current;
   const currentIndex = completed ? JOB_STAGES.length - 1 : stageIndex;
 
@@ -343,6 +347,25 @@ export function AnalysisProgress({
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
+          {/*
+            Stop is offered for as long as the job is not terminal. Until this existed
+            the only way out was the poll giving up after fifteen minutes and telling
+            the user the job "may still be running" -- which it was, so a refresh
+            re-attached and looked like a restart.
+          */}
+          {terminal ? null : (
+            <Button
+              size="sm"
+              variant="outline"
+              loading={cancel.isPending}
+              onClick={() => {
+                cancel.mutate({ jobId, repositoryId });
+              }}
+            >
+              <Ban className="size-3.5" aria-hidden="true" />
+              Stop
+            </Button>
+          )}
           {failed || cancelled ? (
             <Button
               size="sm"

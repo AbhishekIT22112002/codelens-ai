@@ -94,6 +94,7 @@ export const ENDPOINTS = {
      */
     events: (jobId: UUID): string => `/jobs/${seg(jobId)}/events`,
     retry: (jobId: UUID): string => `/jobs/${seg(jobId)}/retry`,
+    cancel: (jobId: UUID): string => `/jobs/${seg(jobId)}/cancel`,
   },
 
   pullRequests: {

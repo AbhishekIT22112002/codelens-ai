@@ -567,6 +567,41 @@ export interface JobMutationOptions<TData, TVariables> {
  * `job_already_completed` (re-run the commit with `useAnalyzeRepository` and `force: true`
  * instead) and `job_in_progress` (a worker really is on it).
  */
+/**
+ * `POST /jobs/{id}/cancel` — stop a queued or running job.
+ *
+ * Before this existed the only "stop" was the poll timing out after fifteen minutes,
+ * which told the user the job "may still be running" because it was, and a refresh
+ * re-attached to it as though the analysis had restarted itself.
+ *
+ * The cancelled job keeps its id and stays visible, so the progress panel can show that
+ * it was stopped deliberately rather than simply vanishing. `useRetryJob` accepts a
+ * cancelled job, so stopping is not a dead end.
+ */
+export function useCancelJob(
+  options: JobMutationOptions<Job, RetryJobVariables> = {},
+): UseMutationResult<Job, ApiRequestError, RetryJobVariables> {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ jobId }: RetryJobVariables) => analysis.cancelJob(jobId),
+    meta: { errorMessage: "Could not cancel the job." },
+    onSuccess: (job, variables) => {
+      queryClient.setQueryData(queryKeys.jobs.detail(job.id), job);
+      const owningRepository = variables.repositoryId ?? job.repository_id;
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.jobs.listsForRepository(owningRepository),
+      });
+
+      const message = options.successMessage ?? "Analysis cancelled.";
+      if (message !== null) {
+        toast.success(message, { description: "You can run it again whenever you like." });
+      }
+      options.onSuccess?.(job, variables);
+    },
+  });
+}
+
 export function useRetryJob(
   options: JobMutationOptions<Job, RetryJobVariables> = {},
 ): UseMutationResult<Job, ApiRequestError, RetryJobVariables> {

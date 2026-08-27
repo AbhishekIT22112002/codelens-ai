@@ -86,3 +86,17 @@ export async function job(jobId: UUID): Promise<Job> {
 export async function retryJob(jobId: UUID): Promise<Job> {
   return post<Job>(ENDPOINTS.jobs.retry(jobId));
 }
+
+/**
+ * `POST /jobs/{id}/cancel` — stop a queued or running job.
+ *
+ * The job moves to `cancelled` immediately; the Celery revoke that follows is best
+ * effort. A worker already inside the analysis is asked to stop rather than killed, so
+ * it may run for another moment before it notices — the row is terminal either way, and
+ * that is what the poll, the stream and the reaper all read.
+ *
+ * 409 `job_already_terminal` means it finished before the click landed.
+ */
+export async function cancelJob(jobId: UUID): Promise<Job> {
+  return post<Job>(ENDPOINTS.jobs.cancel(jobId));
+}
