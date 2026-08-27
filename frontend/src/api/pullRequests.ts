@@ -33,6 +33,17 @@ import type {
  * the newest analysis, so a list view needs no second request per row. They stay
  * `null`/`0` while no analysis exists.
  */
+/**
+ * `POST /repositories/{id}/pull-requests/sync` — re-read open pull requests from GitHub.
+ *
+ * For when a webhook never arrived: a failed delivery, an App installed after the pull
+ * request was already open, or a minute of downtime. Upserts on GitHub's numeric id so
+ * nothing is duplicated, and deliberately queues no analyses.
+ */
+export async function sync(repositoryId: UUID): Promise<Page<PullRequest>> {
+  return post<Page<PullRequest>>(ENDPOINTS.pullRequests.sync(repositoryId));
+}
+
 export async function list(
   repositoryId: UUID,
   params?: PullRequestListParams,

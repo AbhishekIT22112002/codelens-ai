@@ -16,7 +16,7 @@
  * Polling stops the moment no row is `pending` or `running` — see `usePullRequestList`.
  */
 
-import { FilterX, GitPullRequest } from "lucide-react";
+import { FilterX, GitPullRequest, RefreshCw } from "lucide-react";
 import * as React from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 
@@ -30,6 +30,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { PullRequestTable } from "@/features/pull-requests/PullRequestTable";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+
+import { pullRequests as pullRequestsApi } from "@/api";
+import { queryKeys } from "@/app/query-keys";
+import { toast } from "@/components/ui/toast";
 import { usePullRequestList } from "@/hooks/usePullRequests";
 import { useRepository } from "@/hooks/useRepositories";
 import {
@@ -154,6 +159,41 @@ export default function PullRequestsPage(): React.JSX.Element {
 
   const hasFilters = status !== null || risk !== null;
 
+  // Re-read open pull requests from GitHub.
+  //
+  // Pull requests arrive by webhook, so a failed delivery, an App installed after a pull
+  // request was already open, or a minute of downtime leaves one permanently invisible
+  // with nothing on the page to suggest anything is missing. This is the way to ask again.
+  const queryClient = useQueryClient();
+  const resync = useMutation({
+    mutationFn: () => pullRequestsApi.sync(repositoryId as UUID),
+    meta: { errorMessage: "Could not re-read pull requests from GitHub." },
+    onSuccess: (page) => {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.pullRequests.listsForRepository(repositoryId as UUID),
+      });
+      toast.success(
+        page.total === 0
+          ? "No open pull requests on GitHub."
+          : `${page.total} open pull request${page.total === 1 ? "" : "s"} on GitHub.`,
+      );
+    },
+  });
+
+  const refreshButton = (
+    <Button
+      variant="outline"
+      size="sm"
+      loading={resync.isPending}
+      onClick={() => {
+        resync.mutate();
+      }}
+    >
+      <RefreshCw aria-hidden="true" />
+      Refresh from GitHub
+    </Button>
+  );
+
   const clearButton = (
     <Button variant="outline" size="sm" onClick={clearFilters}>
       <FilterX aria-hidden="true" />
@@ -230,6 +270,7 @@ export default function PullRequestsPage(): React.JSX.Element {
           </div>
 
           {hasFilters ? clearButton : null}
+          {refreshButton}
         </div>
       </header>
 

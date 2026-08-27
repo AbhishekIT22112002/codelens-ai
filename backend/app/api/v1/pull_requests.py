@@ -33,7 +33,7 @@ from fastapi import APIRouter, Query, status
 
 from app.api.deps import CurrentUser, PaginationDep, PRDep, RepoDep, SessionDep
 from app.core.config import settings
-from app.core.errors import ConflictError, NotFoundError, ValidationError
+from app.core.errors import ConflictError, ExternalServiceError, NotFoundError, ValidationError
 from app.core.logging import get_logger
 from app.models.enums import (
     ChangeType,
@@ -401,6 +401,88 @@ def list_pull_requests(
             _pull_request_read(pull_request, newest.get(pull_request.id))
             for pull_request in pull_requests
         ],
+        total=total,
+        page=pagination.page,
+        page_size=pagination.page_size,
+    )
+
+
+#: Upper bound on a single backfill, so one click cannot walk a thousand pull requests.
+PR_SYNC_MAX_ITEMS: Final[int] = 100
+
+
+@router.post(
+    "/repositories/{repository_id}/pull-requests/sync",
+    response_model=Page[PullRequestRead],
+    summary="Backfill open pull requests from GitHub",
+    responses={
+        401: {"description": "Missing, expired or invalid bearer token."},
+        404: {"description": "No such repository in the caller's organization."},
+        503: {"description": "The repository has no usable GitHub App installation."},
+    },
+)
+def sync_pull_requests(
+    repository: RepoDep,
+    db: SessionDep,
+    user: CurrentUser,
+    pagination: PaginationDep,
+) -> Page[PullRequestRead]:
+    """Re-read open pull requests from GitHub and store any that are missing.
+
+    Pull requests normally arrive by webhook, which is fine until one does not: a
+    delivery fails, the App is installed after a pull request was already open, or the
+    deployment was down for a minute. That pull request then never appears at all, with
+    nothing in the UI to suggest anything is missing and no way to ask again.
+
+    This is the "ask again". It lists open pull requests through the App installation and
+    upserts each one; matching is on GitHub's numeric id, so a pull request already known
+    is refreshed rather than duplicated.
+
+    Deliberately does NOT queue analyses. Syncing is about making the list honest, and a
+    backfill of ten pull requests should not silently start ten analyses and the LLM
+    calls behind them. Analyse the ones worth analysing from the list.
+
+    Requires: any authenticated, active member of the organization.
+    """
+    installation_id = getattr(repository.installation, "installation_id", None)
+    if not installation_id:
+        raise ExternalServiceError(
+            "This repository has no GitHub App installation, so its pull requests "
+            "cannot be re-read.",
+            service="github",
+            details={"repository_id": str(repository.id)},
+        )
+
+    from app.services.github import get_app_auth
+
+    with get_app_auth().installation_client(int(installation_id)) as client:
+        raw = client.list_pull_requests(
+            repository.owner, repository.name, state="open", max_items=PR_SYNC_MAX_ITEMS
+        )
+
+    repo = PullRequestRepo(db)
+    created = 0
+    for payload in raw:
+        _, was_created = repo.upsert_from_webhook(repository, payload)
+        created += int(was_created)
+    db.commit()
+
+    logger.info(
+        "pull_requests_synced",
+        repository_id=str(repository.id),
+        seen=len(raw),
+        created=created,
+        user_id=str(user.id),
+    )
+
+    rows, total = repo.list_for_repository(
+        repository.id,
+        status=PullRequestStatus.OPEN,
+        page=pagination.page,
+        page_size=pagination.page_size,
+    )
+    return Page[PullRequestRead].create(
+        items=[PullRequestRead.model_validate(row) for row in rows],
         total=total,
         page=pagination.page,
         page_size=pagination.page_size,

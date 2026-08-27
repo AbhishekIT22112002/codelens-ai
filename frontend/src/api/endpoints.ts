@@ -99,6 +99,8 @@ export const ENDPOINTS = {
 
   pullRequests: {
     detail: (pullRequestId: UUID): string => `/pull-requests/${seg(pullRequestId)}`,
+    sync: (repositoryId: UUID): string =>
+      `/repositories/${seg(repositoryId)}/pull-requests/sync`,
     analyze: (pullRequestId: UUID): string => `/pull-requests/${seg(pullRequestId)}/analyze`,
     risk: (pullRequestId: UUID): string => `/pull-requests/${seg(pullRequestId)}/risk`,
     findings: (pullRequestId: UUID): string => `/pull-requests/${seg(pullRequestId)}/findings`,
