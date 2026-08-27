@@ -164,13 +164,26 @@ export function InstallationBanner({
   return (
     <Alert role="note" className={className}>
       <GithubMark aria-hidden />
-      <AlertTitle>Install the CodeLens GitHub App</AlertTitle>
+      {/*
+        "Install" was only ever half the story, and the wrong half for anyone who had
+        already installed the App. An installation is recorded against ONE CodeLens
+        organisation, so a second account -- a colleague signing up, or the same person
+        starting a fresh org -- has no installation of its own even though the App is
+        sitting on their GitHub account already. They were told to install something they
+        could see was installed, with no hint that the button would work anyway.
+      */}
+      <AlertTitle>Connect the CodeLens GitHub App</AlertTitle>
       <AlertDescription className="space-y-3">
         <p>
           The App is how CodeLens sees your pull requests: it delivers the webhooks that start an
           analysis and posts the risk summary, check run and inline comments back onto the PR
           itself. It authenticates per installation with short-lived tokens and never asks for
           write access to your code.
+        </p>
+        <p className="text-muted-foreground">
+          Already installed it on your GitHub account? Use this anyway — installations belong to
+          one CodeLens organisation at a time, and GitHub will simply link the existing one to
+          this account rather than installing it twice.
         </p>
         {compact ? null : (
           <p className="text-muted-foreground">
@@ -195,7 +208,7 @@ export function InstallationBanner({
             ) : (
               <GithubMark aria-hidden />
             )}
-            Install on GitHub
+            Continue on GitHub
             <ExternalLink aria-hidden />
           </Button>
           {onConnectByUrl === undefined ? null : (
