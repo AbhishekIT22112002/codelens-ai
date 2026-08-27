@@ -38,7 +38,12 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Query, status
 
 from app.api.deps import AdminUser, CurrentUser, OrgDep, PaginationDep, RepoDep, SessionDep
-from app.core.errors import CodeLensError, ConflictError, NotFoundError
+from app.core.errors import (
+    CodeLensError,
+    ConflictError,
+    ExternalServiceError,
+    NotFoundError,
+)
 from app.core.logging import get_logger
 from app.models.enums import FindingStatus
 from app.repositories import (
@@ -66,6 +71,7 @@ from app.schemas.repository import (
     RepositoryUpdate,
 )
 from app.schemas.version import RepositoryVersionRead
+from app.services.ai.vector_store import get_vector_store
 from app.services.risk.weights import level_for_score
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -427,6 +433,29 @@ def delete_repository(repository: RepoDep, db: SessionDep, actor: AdminUser) -> 
         user_id=str(actor.id),
         full_name=repository.full_name,
     )
+
+    # Drop the embeddings BEFORE the row, because the row is the only record of what to
+    # drop. PostgreSQL cascades reach nothing in Qdrant, so deleting first would strand
+    # every point this repository ever produced with nothing left pointing at them --
+    # invisible in the UI, and permanent.
+    #
+    # The points carry no source text (see ``settings.store_chunk_text``), but they do
+    # carry file paths and symbol names, and this endpoint is what someone uses to say
+    # "remove my code from your service". Leaving anything behind makes that a lie.
+    #
+    # Ordering it this way also makes failure safe: the repository is still here, so the
+    # caller can simply delete again and the purge is retried. ``available`` separates a
+    # deployment with no vector store -- nothing was ever written, nothing to remove --
+    # from a store that is present and refused.
+    store = get_vector_store()
+    if store.available and not store.delete_repository(repository.id):
+        raise ExternalServiceError(
+            "Could not remove this repository's search index; nothing was deleted. "
+            "Please try again.",
+            code="vector_purge_failed",
+            details={"repository_id": str(repository.id)},
+        )
+
     RepositoryRepo(db).delete(repository)
     db.commit()
 
