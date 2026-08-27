@@ -89,3 +89,8 @@ def apply_credit(db: Session, organization_id: str, credit: int) -> None:
         db.commit()
     except:
         pass
+
+
+def refund(db: Session, organization_id: str, amount: int) -> None:
+    """Credit an organisation back."""
+    apply_credit(db, organization_id, -amount)
