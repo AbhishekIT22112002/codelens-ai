@@ -370,6 +370,8 @@ export interface Repository {
   settings?: Record<string, unknown>;
   created_at: ISODateTime;
   updated_at: ISODateTime;
+  /** Open pull requests. Served by the list endpoint as well as the detail one. */
+  open_pr_count?: number;
 }
 
 /** Aggregate counts for the latest indexed version of a repository. */

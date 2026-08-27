@@ -108,6 +108,15 @@ class RepositoryRead(BaseModel):
     last_indexed_at: datetime | None = None
     last_indexed_sha: str | None = None
     risk_profile_id: UUID | None = None
+
+    #: Open pull requests on this repository.
+    #:
+    #: Served from the LIST endpoint as well as the detail one, deliberately. Both the
+    #: dashboard and the repositories page show this per row, and without it here every
+    #: client is forced into one `pull-requests?page_size=1` request per repository just
+    #: to read `total` -- 48 requests on a realistic account, against a 120/minute rate
+    #: limit. The list endpoint answers it with a single grouped aggregate instead.
+    open_pr_count: int = 0
     settings: dict[str, Any] = Field(default_factory=dict)
     created_at: datetime
     updated_at: datetime
@@ -147,7 +156,6 @@ class RepositoryDetail(RepositoryRead):
 
     latest_version: RepositoryVersionRead | None = None
     stats: RepositoryStats = Field(default_factory=RepositoryStats)
-    open_pr_count: int = 0
     last_analysis: PRAnalysisRead | None = None
 
 

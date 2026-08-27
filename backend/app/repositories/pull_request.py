@@ -11,7 +11,7 @@ webhook redelivery a no-op instead of a duplicate review (ADR-0007).
 from __future__ import annotations
 
 import uuid
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
@@ -36,6 +36,29 @@ class PullRequestRepo(BaseRepo[PullRequest]):
     model = PullRequest
 
     # ------------------------------------------------------------------ reads --
+
+    def open_counts_for(self, repository_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, int]:
+        """Count open pull requests for many repositories in one query.
+
+        Returns a mapping of repository id to count, omitting repositories with none --
+        callers should treat a missing key as zero.
+
+        Exists so the repository list endpoint can fill ``open_pr_count`` for a whole
+        page at once. The alternative, which is what clients did before, is one request
+        per repository purely to read a total.
+        """
+        if not repository_ids:
+            return {}
+
+        rows = self.db.execute(
+            select(PullRequest.repository_id, func.count(PullRequest.id))
+            .where(
+                PullRequest.repository_id.in_(list(repository_ids)),
+                PullRequest.status == PullRequestStatus.OPEN,
+            )
+            .group_by(PullRequest.repository_id)
+        ).all()
+        return {repository_id: int(count) for repository_id, count in rows}
 
     def for_repository(self, repository_id: uuid.UUID) -> Select[tuple[PullRequest]]:
         """Return ``select(PullRequest)`` filtered to one repository.

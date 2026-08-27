@@ -46,7 +46,7 @@ import {
 import * as React from "react";
 import { useSearchParams } from "react-router-dom";
 
-import { pullRequests as pullRequestsApi, repositories as repositoriesApi } from "@/api";
+import { repositories as repositoriesApi } from "@/api";
 import { queryKeys } from "@/app/query-keys";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -85,7 +85,7 @@ import {
 import { formatNumber } from "@/lib/format";
 import { riskLevelFromScore } from "@/lib/risk";
 import { cn } from "@/lib/utils";
-import type { PullRequestListParams, Repository, RepositoryHealth, UUID } from "@/types";
+import type { Repository, RepositoryHealth, UUID } from "@/types";
 
 /* -------------------------------------------------------------------------- */
 /* URL state                                                                  */
@@ -107,7 +107,6 @@ const ANY = "any";
 type YesNoAny = typeof ANY | "yes" | "no";
 
 /** Only one page of open pull requests is needed — `total` is the whole answer. */
-const OPEN_PR_COUNT_PARAMS: PullRequestListParams = { status: "open", page: 1, page_size: 1 };
 
 /** Health and PR counts change on a job boundary, not on a keystroke. */
 const METRIC_STALE_TIME_MS = 60_000;
@@ -278,29 +277,31 @@ export default function RepositoriesPage(): React.JSX.Element {
     })),
   });
 
-  const openPrQueries = useQueries({
-    queries: items.map((repository) => ({
-      queryKey: queryKeys.pullRequests.list(repository.id, OPEN_PR_COUNT_PARAMS),
-      queryFn: () => pullRequestsApi.list(repository.id, OPEN_PR_COUNT_PARAMS),
-      staleTime: METRIC_STALE_TIME_MS,
-      meta: { silenceError: true },
-    })),
-  });
-
+  // The open-PR count is NOT fetched per repository.
+  //
+  // It used to be: one `pull-requests?page_size=1` request per row, purely to read
+  // `total`. On an account with 48 connected repositories that was 48 requests on every
+  // visit to this page, which on its own came within a rounding error of the 120/minute
+  // rate limit and tripped it as soon as you navigated away and back.
+  //
+  // `RepositoryListItem.open_pr_count` is already in the list payload, so every one of
+  // those requests was asking the API for a number it had just been given. The health
+  // scorecard genuinely is a separate endpoint and is still fetched -- but only for
+  // repositories that have actually been indexed (see `enabled` above), because there
+  // is nothing to score before that.
   const metrics = new Map<UUID, RepositoryMetrics>();
   let metricsPending = false;
   items.forEach((repository, index) => {
     const health = healthQueries[index];
-    const openPrs = openPrQueries[index];
     const indexed = repository.last_indexed_at != null;
     const healthPending = indexed && health?.isPending === true;
-    if (healthPending || openPrs?.isPending === true) {
+    if (healthPending) {
       metricsPending = true;
     }
     metrics.set(repository.id, {
       health: health?.data ?? null,
-      openPrCount: openPrs?.data?.total ?? null,
-      isLoading: healthPending || openPrs?.isPending === true,
+      openPrCount: repository.open_pr_count ?? null,
+      isLoading: healthPending,
     });
   });
 

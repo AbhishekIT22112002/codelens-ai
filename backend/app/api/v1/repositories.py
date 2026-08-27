@@ -190,8 +190,18 @@ def list_repositories(
         analysis_enabled=analysis_enabled,
         installation_id=installation_id,
     )
+    # One grouped aggregate for the whole page, rather than letting the client ask per
+    # row. See RepositoryRead.open_pr_count for why that matters.
+    open_counts = PullRequestRepo(db).open_counts_for([row.id for row in rows])
+
+    items: list[RepositoryRead] = []
+    for row in rows:
+        item = RepositoryRead.model_validate(row)
+        item.open_pr_count = open_counts.get(row.id, 0)
+        items.append(item)
+
     return Page[RepositoryRead].create(
-        items=[RepositoryRead.model_validate(row) for row in rows],
+        items=items,
         total=total,
         page=pagination.page,
         page_size=pagination.page_size,
@@ -310,7 +320,11 @@ def get_repository(repository: RepoDep, db: SessionDep) -> RepositoryDetail:
     last_analysis = _latest_analysis(db, repository)
 
     return RepositoryDetail(
-        **RepositoryRead.model_validate(repository).model_dump(),
+        # open_pr_count is excluded from the dump and passed explicitly below.
+        # RepositoryRead now declares it (so the LIST can serve it too) but validating
+        # from the ORM row leaves it at its default of 0 -- there is no such column.
+        # Without the exclusion this is a duplicate keyword and the endpoint 500s.
+        **RepositoryRead.model_validate(repository).model_dump(exclude={"open_pr_count"}),
         latest_version=(
             RepositoryVersionRead.model_validate(latest_version)
             if latest_version is not None
