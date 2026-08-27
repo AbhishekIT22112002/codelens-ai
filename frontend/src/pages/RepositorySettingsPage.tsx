@@ -23,6 +23,16 @@ import { RepositorySettings } from "@/features/repositories/RepositorySettings";
 import { useRepository } from "@/hooks/useRepositories";
 import type { UUID } from "@/types";
 
+/**
+ * Page padding lives here, not in AppShell.
+ *
+ * `<main>` wraps the router outlet with no padding at all, so every page supplies its
+ * own -- RepositoriesPage uses `max-w-7xl p-4 sm:p-6`. Settings is a narrow column of
+ * forms rather than a grid of cards, so it caps at `max-w-3xl`; full width would
+ * stretch a short switch list across an entire desktop monitor.
+ */
+const PAGE = "mx-auto w-full max-w-3xl space-y-4 p-4 sm:p-6";
+
 export function RepositorySettingsPage(): React.ReactElement {
   const { repoId } = useParams<{ repoId: string }>();
   const repositoryId = repoId as UUID | undefined;
@@ -31,7 +41,7 @@ export function RepositorySettingsPage(): React.ReactElement {
 
   if (query.isLoading) {
     return (
-      <div className="space-y-4">
+      <div className={PAGE}>
         <Skeleton className="h-8 w-56" />
         <Skeleton className="h-40 w-full" />
         <Skeleton className="h-40 w-full" />
@@ -41,15 +51,21 @@ export function RepositorySettingsPage(): React.ReactElement {
 
   if (query.isError || query.data == null) {
     return (
-      <ErrorState
-        title="Could not load the repository"
-        error={query.error}
-        onRetry={() => void query.refetch()}
-      />
+      <div className={PAGE}>
+        <ErrorState
+          title="Could not load the repository"
+          error={query.error}
+          onRetry={() => void query.refetch()}
+        />
+      </div>
     );
   }
 
-  return <RepositorySettings repository={query.data} />;
+  return (
+    <div className={PAGE}>
+      <RepositorySettings repository={query.data} />
+    </div>
+  );
 }
 
 export default RepositorySettingsPage;
