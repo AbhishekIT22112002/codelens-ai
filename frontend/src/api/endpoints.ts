@@ -38,6 +38,9 @@ export const ENDPOINTS = {
     /** `installation_id` is the CodeLens UUID of the installation row. */
     syncInstallation: (installationId: UUID): string =>
       `/github/installations/${seg(installationId)}/sync`,
+    /** Repositories the installation can see, whether or not CodeLens tracks them. */
+    availableRepositories: (installationId: UUID): string =>
+      `/github/installations/${seg(installationId)}/available`,
   },
 
   webhooks: {

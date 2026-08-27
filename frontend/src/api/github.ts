@@ -15,9 +15,10 @@
 import { get, post } from "@/api/client";
 import { ENDPOINTS } from "@/api/endpoints";
 import type {
+  GitHubRepositorySummary,
+  InstallUrlResponse,
   Installation,
   InstallationListParams,
-  InstallUrlResponse,
   Repository,
   UUID,
 } from "@/types";
@@ -56,6 +57,19 @@ export async function installations(params?: InstallationListParams): Promise<In
  * `github_installations` row, **not** the numeric GitHub installation id. 502 means
  * GitHub itself failed; 503 means the App is not configured.
  */
+/**
+ * `GET /github/installations/{id}/available` — what could be imported.
+ *
+ * Reads only: nothing is connected as a side effect. `is_connected` marks the ones
+ * CodeLens already tracks, so the list can show them as imported rather than offering
+ * to import them again.
+ */
+export async function availableRepositories(
+  installationId: UUID,
+): Promise<GitHubRepositorySummary[]> {
+  return get<GitHubRepositorySummary[]>(ENDPOINTS.github.availableRepositories(installationId));
+}
+
 export async function syncInstallation(installationId: UUID): Promise<Repository[]> {
   return post<Repository[]>(ENDPOINTS.github.syncInstallation(installationId));
 }

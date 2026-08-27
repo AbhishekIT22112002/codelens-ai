@@ -36,11 +36,12 @@ import { toast } from "@/components/ui/toast";
 import { isTerminalJobStatus, POLL_INTERVAL_MS } from "@/lib/constants";
 import type {
   AnalyzeRequest,
+  GitHubRepositorySummary,
   Hotspot,
   HotspotParams,
+  InstallUrlResponse,
   Installation,
   InstallationListParams,
-  InstallUrlResponse,
   Job,
   JobListParams,
   Page,
@@ -284,6 +285,30 @@ export function useInstallUrl(
 /* ========================================================================== */
 /* Mutations                                                                  */
 /* ========================================================================== */
+
+/**
+ * `GET /github/installations/{id}/available` — repositories the installation can see.
+ *
+ * Distinct from `useRepositoryList` filtered by installation, which only ever shows what
+ * CodeLens has already imported. This is the other side: everything on GitHub, with
+ * `is_connected` marking what is already tracked, so the connect screen can offer to
+ * import the rest.
+ *
+ * Read-only. Listing does not connect anything.
+ */
+export function useAvailableRepositories(
+  installationId: UUID | undefined,
+  options: { enabled?: boolean } = {},
+): UseQueryResult<GitHubRepositorySummary[], ApiRequestError> {
+  return useQuery({
+    queryKey: [...queryKeys.github.installations(), installationId, "available"] as const,
+    queryFn: () => github.availableRepositories(installationId as UUID),
+    enabled: (options.enabled ?? true) && installationId !== undefined,
+    // The set of repositories an App can see changes rarely, and re-reading it costs a
+    // GitHub round trip on every dialog open.
+    staleTime: 60_000,
+  });
+}
 
 /** Variables for {@link useConnectRepository}. */
 export type ConnectRepositoryVariables = RepositoryCreate;

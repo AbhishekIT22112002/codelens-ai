@@ -19,7 +19,7 @@
  *   with its own `RiskBreakdown.weights`. Duplicating the numbers here is deliberate — there
  *   is no endpoint that serves them, and a table of blanks explains nothing.
  *
- * **GitHub installations** and **Appearance** are the two live sections: sync re-reads an
+ * **GitHub installations** and **Appearance** are the two live sections: "Import all" re-reads an
  * installation's repository list, and the theme and rail preferences are written straight to
  * `uiStore`.
  */
@@ -33,6 +33,7 @@ import {
   Monitor,
   Moon,
   PanelLeft,
+  Plus,
   RefreshCw,
   Scale,
   ShieldCheck,
@@ -339,8 +340,19 @@ export default function SettingsPage(): React.JSX.Element {
 
             <dl className="divide-y divide-border">
               <Row label="GitHub">
+                {/*
+                  "Not linked" is the normal, permanent state and always looked like a
+                  failure. CodeLens deliberately stores no per-user GitHub credential
+                  (ADR-0012): the OAuth code GitHub sends during installation is thrown
+                  away, and every repository call uses a short-lived installation token
+                  minted from the App key. So there is nothing here to connect, and
+                  saying "not linked" invited people to go looking for the button.
+                */}
                 {user.github_login === null || user.github_login === undefined ? (
-                  <span className="text-muted-foreground">Not linked</span>
+                  <span className="text-muted-foreground">
+                    Not stored — repository access comes from the GitHub App installation,
+                    not from your account.
+                  </span>
                 ) : (
                   <a
                     href={`https://github.com/${user.github_login}`}
@@ -524,13 +536,13 @@ export default function SettingsPage(): React.JSX.Element {
                         size="sm"
                         loading={sync.isPending && syncingId === installation.id}
                         disabled={sync.isPending && syncingId !== installation.id}
-                        aria-label={`Sync repositories for ${installation.account_login}`}
+                        aria-label={`Import all repositories from ${installation.account_login}`}
                         onClick={() => {
                           sync.mutate(installation);
                         }}
                       >
-                        <RefreshCw aria-hidden="true" />
-                        Sync
+                        <Plus aria-hidden="true" />
+                        Import all
                       </Button>
                     </TableCell>
                   </TableRow>

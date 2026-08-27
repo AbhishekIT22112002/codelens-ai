@@ -35,7 +35,6 @@ import {
   Link2,
   Lock,
   Plus,
-  RefreshCw,
   Search,
 } from "lucide-react";
 import { GithubMark } from "@/components/common/GithubMark";
@@ -68,15 +67,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
+  useAvailableRepositories,
   useConnectRepository,
   useInstallations,
   useInstallUrl,
-  useRepositoryList,
   useSyncInstallation,
 } from "@/hooks/useRepositories";
 import { formatCount } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { Installation, Repository, UUID } from "@/types";
+import type { GitHubRepositorySummary, Installation, Repository, UUID } from "@/types";
 
 import { InstallationBanner, isGithubNotConfigured } from "./InstallationBanner";
 
@@ -96,8 +95,6 @@ export interface ConnectRepositoryDialogProps {
 }
 
 /** How many repositories to pull per installation. The server caps `page_size` at 100. */
-const INSTALLATION_PAGE_SIZE = 100;
-
 /* -------------------------------------------------------------------------- */
 /* Parsing what the user typed                                                */
 /* -------------------------------------------------------------------------- */
@@ -186,14 +183,13 @@ function parseTarget(raw: string): ParsedTarget {
 
 function InstallationRepositoryRow({
   repository,
-  onReconnect,
-  isReconnecting,
+  onImport,
+  isImporting,
 }: {
-  repository: Repository;
-  onReconnect: (repository: Repository) => void;
-  isReconnecting: boolean;
+  repository: GitHubRepositorySummary;
+  onImport: (repository: GitHubRepositorySummary) => void;
+  isImporting: boolean;
 }): React.JSX.Element {
-  const isDisconnected = repository.is_active === false;
 
   return (
     <li className="flex items-center gap-3 border-b border-border px-3 py-2 last:border-b-0">
@@ -204,7 +200,7 @@ function InstallationRepositoryRow({
             <span className="text-muted-foreground/60">/</span>
             <span className="font-medium">{repository.name}</span>
           </span>
-          {repository.is_private === true ? (
+          {repository.private ? (
             <Lock
               role="img"
               aria-label="Private repository"
@@ -213,30 +209,30 @@ function InstallationRepositoryRow({
           ) : null}
         </div>
         <div className="mt-0.5 flex items-center gap-2.5">
-          <LanguageDot language={repository.primary_language} showLabel />
+          <LanguageDot language={repository.language} showLabel />
           <span className="truncate font-mono text-[11px] text-muted-foreground">
             {repository.default_branch ?? "main"}
           </span>
         </div>
       </div>
 
-      {isDisconnected ? (
+      {repository.is_connected ? (
+        <Badge variant="success" className="shrink-0 gap-1">
+          <CheckCircle2 aria-hidden />
+          Imported
+        </Badge>
+      ) : (
         <Button
           variant="outline"
           size="sm"
-          loading={isReconnecting}
+          loading={isImporting}
           onClick={() => {
-            onReconnect(repository);
+            onImport(repository);
           }}
         >
-          {isReconnecting ? null : <Plus aria-hidden />}
-          Reconnect
+          {isImporting ? null : <Plus aria-hidden />}
+          Import
         </Button>
-      ) : (
-        <Badge variant="success" className="shrink-0 gap-1">
-          <CheckCircle2 aria-hidden />
-          Connected
-        </Badge>
       )}
     </li>
   );
@@ -264,19 +260,13 @@ function InstallationTab({
   const selected =
     installations.find((installation) => installation.id === selectedId) ?? first ?? null;
 
-  const listParams = React.useMemo(
-    () =>
-      selected === null
-        ? undefined
-        : {
-            installation_id: selected.id,
-            include_inactive: true,
-            page_size: INSTALLATION_PAGE_SIZE,
-          },
-    [selected],
-  );
-
-  const repositoriesQuery = useRepositoryList(listParams, {
+  // What GitHub has, not what CodeLens already imported.
+  //
+  // This used to read /repositories filtered by installation, which could only ever
+  // show repositories that were already connected -- fine when installing the App
+  // imported all of them, and useless once it does not. Importing is now a decision
+  // made here, per repository, so the list has to come from GitHub.
+  const repositoriesQuery = useAvailableRepositories(selected?.id, {
     enabled: selected !== null,
   });
 
@@ -287,14 +277,15 @@ function InstallationTab({
     },
   });
 
-  const items = repositoriesQuery.data?.items ?? [];
+  const items = repositoriesQuery.data ?? [];
   const needle = term.trim().toLowerCase();
   const filtered =
     needle === ""
       ? items
       : items.filter((repository) => repository.full_name.toLowerCase().includes(needle));
 
-  const connectedCount = items.filter((repository) => repository.is_active !== false).length;
+  const connectedCount = items.filter((repository) => repository.is_connected).length;
+  const importable = filtered.filter((repository) => !repository.is_connected);
 
   if (isLoadingInstallations) {
     return (
@@ -352,16 +343,25 @@ function InstallationTab({
           )}
         </div>
 
+        {/*
+          One action, honestly named. It was "Refresh from GitHub", which described the
+          mechanism rather than the effect -- it imports every repository the App can
+          see. Now that importing is a deliberate choice per repository, the bulk version
+          has to say what it does.
+        */}
         <Button
           variant="outline"
           size="default"
           loading={sync.isPending}
+          disabled={importable.length === 0}
           onClick={() => {
             sync.mutate({ installationId: selected.id });
           }}
         >
-          {sync.isPending ? null : <RefreshCw aria-hidden />}
-          Refresh from GitHub
+          {sync.isPending ? null : <Plus aria-hidden />}
+          {importable.length === 0
+            ? "All imported"
+            : `Import all (${String(importable.length)})`}
         </Button>
       </div>
 
@@ -436,11 +436,11 @@ function InstallationTab({
       ) : items.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border bg-card/40 px-4 py-8 text-center">
           <p className="text-sm font-medium text-foreground">
-            CodeLens has not seen this installation&apos;s repositories yet
+            This installation can not see any repositories
           </p>
           <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
-            <span className="font-medium text-foreground">Refresh from GitHub</span> reads the
-            list the App has access to and connects what it finds. Nothing is indexed until you
+            Grant the App access to a repository in its GitHub settings and it will appear
+            here. Nothing is imported until you choose it, and nothing is indexed until you
             run an analysis.
           </p>
         </div>
@@ -455,8 +455,10 @@ function InstallationTab({
               <InstallationRepositoryRow
                 key={repository.id}
                 repository={repository}
-                isReconnecting={connect.isPending && connect.variables?.full_name === repository.full_name}
-                onReconnect={(target) => {
+                isImporting={
+                  connect.isPending && connect.variables?.full_name === repository.full_name
+                }
+                onImport={(target) => {
                   connect.mutate({
                     full_name: target.full_name,
                     installation_id: selected.id,
@@ -469,11 +471,9 @@ function InstallationTab({
       )}
 
       <p className="text-xs text-muted-foreground">
-        {formatCount(connectedCount, "repository", "repositories")} connected from{" "}
-        {selected.account_login}
-        {items.length === connectedCount
-          ? "."
-          : ` · ${String(items.length - connectedCount)} disconnected but still indexed.`}
+        {formatCount(connectedCount, "repository", "repositories")} imported of {items.length}{" "}
+        visible to {selected.account_login}. Importing does not index anything — run an
+        analysis when you are ready.
       </p>
     </div>
   );
