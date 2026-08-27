@@ -60,6 +60,7 @@ import PullRequestPage from "@/pages/PullRequestPage";
 import PullRequestsPage from "@/pages/PullRequestsPage";
 import RepositoriesPage from "@/pages/RepositoriesPage";
 import RepositoryPage from "@/pages/RepositoryPage";
+import { RepositorySettingsPage } from "@/pages/RepositorySettingsPage";
 import SettingsPage from "@/pages/SettingsPage";
 
 /* -------------------------------------------------------------------------- */
@@ -235,6 +236,7 @@ export const router = createBrowserRouter([
         ),
       },
       { path: "repositories/:repoId/impact", element: <ImpactPage /> },
+      { path: "repositories/:repoId/settings", element: <RepositorySettingsPage /> },
       {
         path: "repositories/:repoId/assistant",
         element: (

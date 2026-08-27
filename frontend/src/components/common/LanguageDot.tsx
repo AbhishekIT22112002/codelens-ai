@@ -40,17 +40,42 @@ export interface LanguageDotProps extends Omit<React.HTMLAttributes<HTMLSpanElem
 
 const NAMED_SIZES = { sm: 6, md: 8, lg: 10 } as const;
 
-/** Narrow an arbitrary API string to a known language. */
+/**
+ * Narrow an arbitrary API string to a known language.
+ *
+ * Case-insensitively, which is load-bearing rather than defensive: `LANGUAGES` is
+ * lowercase (`javascript`), while `repositories.primary_language` carries GitHub's own
+ * capitalisation (`JavaScript`). An exact match therefore missed on every repository
+ * and every card rendered "Unknown" despite the data being correct.
+ */
 function toLanguage(language: string | null | undefined): LanguageValue {
-  return (LANGUAGES as readonly string[]).includes(language ?? "")
-    ? (language as LanguageValue)
+  const normalised = (language ?? "").trim().toLowerCase();
+  return (LANGUAGES as readonly string[]).includes(normalised)
+    ? (normalised as LanguageValue)
     : "unknown";
+}
+
+/**
+ * Display text for a language value.
+ *
+ * GitHub reports languages this project has no grammar for -- PHP, Go, Groovy, Ruby.
+ * Those are not "unknown": the repository's language is known perfectly well, it just
+ * is not one CodeLens parses. Showing the real name is both truthful and more useful
+ * than collapsing every one of them to the same word; only a genuinely absent value
+ * falls back to "Unknown".
+ */
+function toLabel(language: string | null | undefined, resolved: LanguageValue): string {
+  if (resolved !== "unknown") {
+    return LANGUAGE_LABELS[resolved];
+  }
+  const raw = (language ?? "").trim();
+  return raw === "" ? LANGUAGE_LABELS.unknown : raw;
 }
 
 export const LanguageDot = React.forwardRef<HTMLSpanElement, LanguageDotProps>(
   ({ language, size = "md", showLabel = false, label, className, ...props }, ref) => {
     const resolved = toLanguage(language);
-    const text = label ?? LANGUAGE_LABELS[resolved];
+    const text = label ?? toLabel(language, resolved);
     const diameter = typeof size === "number" ? Math.max(4, size) : NAMED_SIZES[size];
 
     const dot = (

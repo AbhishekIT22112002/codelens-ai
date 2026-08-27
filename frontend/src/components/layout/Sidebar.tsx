@@ -139,6 +139,13 @@ export const REPOSITORY_SECTIONS: readonly RepositorySection[] = [
     icon: Sparkles,
     description: "Ask questions about this codebase",
   },
+  {
+    key: "repo-settings",
+    label: "Settings",
+    segment: "settings",
+    icon: Settings,
+    description: "Analysis toggle, risk profile and disconnect",
+  },
 ];
 
 /** Build the path to one section of a repository. */

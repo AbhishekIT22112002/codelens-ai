@@ -27,8 +27,21 @@ export const POLL_INTERVAL_IDLE_MS = 15000;
 /** Maximum wall-clock time a client keeps polling a single job before giving up (ms). */
 export const POLL_TIMEOUT_MS = 15 * 60 * 1000;
 
-/** Default page size used by paginated endpoints (`Page[T]`). */
-export const DEFAULT_PAGE_SIZE = 20;
+/**
+ * Default page size used by paginated endpoints (`Page[T]`).
+ *
+ * 100, not 20, and the reason is a real defect rather than a preference. Language,
+ * risk and index-state filters on the repositories page are applied client-side to
+ * the rows already fetched, and the dashboard aggregates open pull requests by
+ * querying each repository it has loaded. At 20 rows, an account with 48 connected
+ * repositories filtered two thirds of them invisibly and hid pull requests on any
+ * repository past the first page.
+ *
+ * This is a mitigation, not the fix. The fix is server-side filtering plus an
+ * organisation-wide aggregate endpoint; until those exist, a page large enough to
+ * hold a realistic account keeps the behaviour honest.
+ */
+export const DEFAULT_PAGE_SIZE = 100;
 
 /** Debounce applied to search-as-you-type inputs (ms). */
 export const SEARCH_DEBOUNCE_MS = 250;
