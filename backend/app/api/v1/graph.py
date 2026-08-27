@@ -798,12 +798,21 @@ def read_repository_source(
     *,
     max_bytes: int,
 ) -> str | None:
-    """Read one file of one revision out of the local clone, or ``None``.
+    """Read one file of one revision, from the local clone or from GitHub.
 
     Source text is not stored in PostgreSQL -- only its hash is -- so it has to come from
-    a checkout. Content is read out of the git object database at ``commit_sha`` rather
-    than off the working tree, so the caller gets exactly the revision that was indexed
-    even if something else has moved ``HEAD``.
+    somewhere else. Two sources, in order:
+
+    1. A local clone, when one happens to be on this host. Content comes out of the git
+       object database at ``commit_sha`` rather than off the working tree, so the caller
+       gets exactly the revision that was indexed even if something has moved ``HEAD``.
+    2. Failing that, GitHub, through the App installation.
+
+    The fallback is not a nicety. Clones no longer outlive the analysis that created
+    them (``Settings.retain_clones``), so on a normal deployment there is usually no
+    clone to read and this function would otherwise return ``None`` for every file --
+    the code explorer would render "source unavailable" for a perfectly healthy
+    repository. The API and the workers not sharing a volume has the same effect.
 
     Every failure mode returns ``None`` instead of raising: no clone on this host (the API
     and the workers may not share a volume), the commit not present locally, the analyzer
@@ -820,6 +829,47 @@ def read_repository_source(
     Returns:
         The decoded file text, or ``None`` when it cannot be read here.
     """
+    raw = _read_from_clone(repository, commit_sha, path, max_bytes=max_bytes)
+    if raw is None:
+        raw = _read_from_github(repository, commit_sha, path, max_bytes=max_bytes)
+    if raw is None:
+        return None
+    return raw.decode("utf-8", "replace")
+
+
+def _read_from_github(
+    repository: Repository,
+    commit_sha: str,
+    path: str,
+    *,
+    max_bytes: int,
+) -> bytes | None:
+    """Fetch one file from GitHub, refusing anything over ``max_bytes``."""
+    from app.services.ai.hydration import fetch_source
+
+    raw = fetch_source(repository, path, ref=commit_sha or None)
+    if raw is None:
+        return None
+    if len(raw) > max_bytes:
+        logger.info(
+            "graph.source_too_large",
+            repository_id=str(repository.id),
+            path=path,
+            size_bytes=len(raw),
+            max_bytes=max_bytes,
+        )
+        return None
+    return raw
+
+
+def _read_from_clone(
+    repository: Repository,
+    commit_sha: str,
+    path: str,
+    *,
+    max_bytes: int,
+) -> bytes | None:
+    """Read one file out of a local clone, or ``None`` when there is not one here."""
     root = _local_clone_root(repository)
     if root is None:
         return None
@@ -839,9 +889,7 @@ def read_repository_source(
             error=str(exc)[:200],
         )
         return None
-    if raw is None:
-        return None
-    return raw.decode("utf-8", "replace")
+    return raw
 
 
 # ======================================================================================

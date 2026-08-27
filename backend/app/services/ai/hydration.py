@@ -21,9 +21,48 @@ from codelens_analyzer.security.redaction import redact_secrets
 if TYPE_CHECKING:  # pragma: no cover - import cycle at runtime only
     from app.models.repository import Repository
 
-__all__ = ["hydrate"]
+__all__ = ["fetch_source", "hydrate"]
 
 logger = get_logger(__name__)
+
+
+def fetch_source(repository: Any, path: str, ref: str | None = None) -> bytes | None:
+    """Read one file from GitHub as the App installation, or ``None``.
+
+    The single place anything re-reads source it deliberately did not keep. Used by the
+    retriever to hydrate chunks and by the code explorer to render a file, so both
+    behave identically when a clone is absent -- which, since clones no longer outlive
+    the analysis, is the normal case rather than the exception.
+
+    Never raises: a missing installation, a revoked token, a renamed repository, a
+    force-pushed commit and a blob over the contents API limit all return ``None``, and
+    every caller already has a degraded path for "source unavailable".
+    """
+    installation = getattr(repository, "installation", None)
+    installation_id = getattr(installation, "installation_id", None)
+    if not installation_id:
+        return None
+
+    # Imported lazily: the GitHub client pulls in the app-auth chain, and this module is
+    # reached from retrieval, which the webhook path loads on every delivery.
+    from app.services.github import get_app_auth
+
+    try:
+        with get_app_auth().installation_client(int(installation_id)) as client:
+            return client.get_file_content(
+                repository.owner,
+                repository.name,
+                path,
+                ref=ref or repository.default_branch,
+            )
+    except Exception as exc:  # noqa: BLE001 - degrade, never fail the caller
+        logger.warning(
+            "source_fetch_failed",
+            repository_id=str(getattr(repository, "id", "")),
+            path=path,
+            error=redact_secrets(str(exc))[:200],
+        )
+        return None
 
 
 def _slice(source: bytes, start_line: int, end_line: int) -> str:
