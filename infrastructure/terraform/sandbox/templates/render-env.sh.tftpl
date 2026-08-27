@@ -1,0 +1,78 @@
+#!/bin/bash
+# ==============================================================================
+# Render /opt/codelens/app/.env from the static base plus SSM Parameter Store.
+#
+#   render-env.sh            write the file
+#   render-env.sh --reload   write it, then recreate any container whose env changed
+#
+# Why this exists: the GitHub App cannot be created until this box has a public
+# URL, so its credentials cannot be known at `terraform apply` time. They land in
+# SSM afterwards (`./sandbox.sh set-secret`) and this script folds them into the .env the
+# compose file already reads. No application change, no redeploy of the image.
+# ==============================================================================
+set -euo pipefail
+
+REGION="${region}"
+PREFIX="${ssm_prefix}"
+
+APP_DIR=/opt/codelens/app
+BOOT_DIR=/opt/codelens/bootstrap
+ENV_FILE="$APP_DIR/.env"
+
+TMP="$(mktemp)"
+trap 'rm -f "$TMP" /tmp/codelens-params.json' EXIT
+chmod 600 "$TMP"
+
+cat "$BOOT_DIR/codelens.env.base" > "$TMP"
+
+aws ssm get-parameters-by-path \
+  --path "$PREFIX" \
+  --recursive \
+  --with-decryption \
+  --region "$REGION" \
+  --output json > /tmp/codelens-params.json
+
+# Python rather than `--output text`: the private key is a multi-line PEM, and
+# tab-separated output with embedded newlines cannot be parsed line by line.
+python3 - >> "$TMP" <<'PY'
+import base64
+import json
+
+with open("/tmp/codelens-params.json", encoding="utf-8") as handle:
+    parameters = json.load(handle)["Parameters"]
+
+print()
+print("# ---------------- resolved from SSM Parameter Store ----------------")
+
+for parameter in sorted(parameters, key=lambda p: p["Name"]):
+    key = parameter["Name"].rsplit("/", 1)[-1]
+    value = parameter["Value"]
+
+    # "unset" is the placeholder Terraform creates the parameter with. Writing it
+    # through would be worse than leaving the variable absent: the application
+    # treats an empty GitHub config as "not configured" and degrades cleanly,
+    # whereas a junk value looks configured and fails at call time.
+    if value == "unset" or value == "":
+        print(f"# {key}=            # not set yet")
+        continue
+
+    if key == "GITHUB_APP_PRIVATE_KEY":
+        # Settings.github_private_key_pem accepts a base64-encoded PEM, which is
+        # how a multi-line key fits on one .env line with no quoting rules.
+        value = base64.b64encode(value.encode("utf-8")).decode("ascii")
+
+    value = value.replace("\n", "\\n")
+    print(f"{key}={value}")
+PY
+
+install -m 0600 "$TMP" "$ENV_FILE"
+echo "wrote $ENV_FILE"
+
+if [ "$${1:-}" = "--reload" ]; then
+  cd "$APP_DIR"
+  # Profiles are read back from the rendered compose command the setup script used,
+  # so a reload never silently drops the observability services.
+  docker compose -f docker-compose.yml -f docker-compose.sandbox.yml \
+    $(grep -o -- "--profile [a-z]*" /opt/codelens/bootstrap/setup.sh | head -1) up -d
+  echo "services recreated with the new configuration"
+fi

@@ -1,0 +1,213 @@
+#!/bin/bash
+# ==============================================================================
+# CodeLens sandbox — first-boot setup.
+#
+# Runs once, from user-data. Idempotent enough to re-run by hand if it fails
+# partway. Progress is written to /opt/codelens/STATUS so it can be polled from
+# outside the box without a shell:
+#
+#   ./sandbox.sh status     (aws ssm send-command ... 'cat /opt/codelens/STATUS')
+#
+# Full log: /var/log/codelens-bootstrap.log
+# ==============================================================================
+set -euo pipefail
+
+# Attach the log ONLY when it is not already attached.
+#
+# On first boot user-data.sh has already teed stdout and stderr into this file and
+# exec'd us, so a second tee here would write every line twice. But this script is
+# also re-runnable by hand to repair a failed boot, and in that case nothing has
+# redirected anything and the output must not be lost.
+if [ "$${CODELENS_LOG_ATTACHED:-}" != "1" ]; then
+  exec > >(tee -a /var/log/codelens-bootstrap.log) 2>&1
+fi
+
+APP_DIR=/opt/codelens/app
+BOOT_DIR=/opt/codelens/bootstrap
+STATUS=/opt/codelens/STATUS
+
+export AWS_DEFAULT_REGION="${region}"
+
+mark() { echo "$1" > "$STATUS"; echo "=== [$(date -Is)] $1 ==="; }
+fail() { mark "failed: $1"; exit 1; }
+trap 'fail "at line $LINENO"' ERR
+
+mark "installing-packages"
+
+# ------------------------------------------------------------------------------
+# Swap.
+#
+# t3.medium has 4 GiB. Steady state is ~2.8 GiB of container ceilings, which
+# fits -- but the ONE-TIME docker build does not: the backend image installs a
+# venv plus separate venvs for semgrep and pip-audit, and vite peaks around a
+# gigabyte on its own. 4 GiB of swap makes that build slow instead of fatal,
+# which is the right trade on a box that builds once.
+# ------------------------------------------------------------------------------
+if [ ! -f /swapfile ]; then
+  dd if=/dev/zero of=/swapfile bs=1M count=4096 status=none
+  chmod 600 /swapfile
+  mkswap /swapfile
+  swapon /swapfile
+  echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  # Prefer RAM heavily; swap is an overflow valve for the build, not a tier the
+  # running services should live in.
+  sysctl -w vm.swappiness=10
+  echo 'vm.swappiness=10' > /etc/sysctl.d/99-codelens.conf
+fi
+
+# rsync: redeploy.sh syncs the source tree in place with it (see that script for why
+# a directory swap breaks Docker bind mounts).
+dnf -y install docker git rsync
+
+systemctl enable --now docker
+
+# The Compose v2 CLI plugin is not in the AL2023 repositories, so it is fetched
+# straight from the project's own release channel.
+install -d /usr/local/lib/docker/cli-plugins
+
+curl -fsSL \
+  "https://github.com/docker/compose/releases/latest/download/docker-compose-linux-x86_64" \
+  -o /usr/local/lib/docker/cli-plugins/docker-compose
+chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+
+# buildx is a SEPARATE plugin, and current Compose refuses to build without it:
+#     compose build requires buildx 0.17.0 or later
+# AL2023's `docker` package ships neither plugin, so both are fetched here. Missing
+# this is not a warning -- it fails the build outright, after Docker has installed
+# and the source has been fetched, which is a confusing place to stop.
+#
+# Buildx release assets embed the version in the FILENAME, so unlike compose there is
+# no /releases/latest/download/<fixed-name> URL. Resolve the current tag from the API
+# and fall back to a known-good pin when that is unavailable (the unauthenticated
+# GitHub API allows 60 calls per hour per IP).
+BUILDX_FALLBACK="v0.36.1"
+BUILDX_TAG="$(curl -fsSL --max-time 15 \
+  https://api.github.com/repos/docker/buildx/releases/latest 2>/dev/null \
+  | grep -m1 '"tag_name"' | cut -d'"' -f4 || true)"
+[ -n "$BUILDX_TAG" ] || BUILDX_TAG="$BUILDX_FALLBACK"
+echo "installing buildx $BUILDX_TAG"
+
+curl -fsSL \
+  "https://github.com/docker/buildx/releases/download/$BUILDX_TAG/buildx-$BUILDX_TAG.linux-amd64" \
+  -o /usr/local/lib/docker/cli-plugins/docker-buildx
+chmod +x /usr/local/lib/docker/cli-plugins/docker-buildx
+
+docker compose version
+docker buildx version
+
+# ------------------------------------------------------------------------------
+# Caddy — TLS termination and the reverse proxy in front of compose.
+#
+# Chosen over nginx here for exactly one reason: it obtains and renews a real
+# Let's Encrypt certificate for ${hostname} with no certbot, no cron job and no
+# renewal hook. The production stack uses ALB + ACM for the same job.
+#
+# The download API serves a current static binary, so there is no release tag to
+# keep pinned in Terraform.
+# ------------------------------------------------------------------------------
+mark "installing-caddy"
+
+# Skip the 48 MB download when a working binary is already present. This script is
+# re-runnable to repair a failed boot, and on that path the binary is not just
+# present, it is EXECUTING -- writing straight to /usr/local/bin/caddy then fails
+# with ETXTBSY, which curl reports as the rather opaque:
+#     curl: (23) client returned ERROR on write of 4735 bytes
+#
+# So when a download is needed, it goes to a temporary name and is renamed into
+# place. rename(2) over a running executable is safe: the running process keeps the
+# old inode, and the next start picks up the new one.
+if ! /usr/local/bin/caddy version >/dev/null 2>&1; then
+  curl -fsSL "https://caddyserver.com/api/download?os=linux&arch=amd64" \
+    -o /usr/local/bin/caddy.new
+  chmod +x /usr/local/bin/caddy.new
+  mv -f /usr/local/bin/caddy.new /usr/local/bin/caddy
+fi
+
+id caddy &>/dev/null || useradd --system --home /var/lib/caddy --shell /usr/sbin/nologin caddy
+install -d -o caddy -g caddy /var/lib/caddy /etc/caddy
+install -m 0644 "$BOOT_DIR/Caddyfile" /etc/caddy/Caddyfile
+
+cat > /etc/systemd/system/caddy.service <<'UNIT'
+[Unit]
+Description=Caddy
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=caddy
+Group=caddy
+Environment=HOME=/var/lib/caddy
+Environment=XDG_CONFIG_HOME=/var/lib/caddy
+ExecStart=/usr/local/bin/caddy run --environ --config /etc/caddy/Caddyfile
+ExecReload=/usr/local/bin/caddy reload --config /etc/caddy/Caddyfile --force
+TimeoutStopSec=5s
+LimitNOFILE=1048576
+PrivateTmp=true
+ProtectSystem=full
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+systemctl daemon-reload
+systemctl enable caddy
+systemctl restart caddy
+
+# ------------------------------------------------------------------------------
+# Application source
+# ------------------------------------------------------------------------------
+mark "fetching-source"
+
+install -d "$APP_DIR"
+cd /tmp
+aws s3 cp "s3://${bucket}/source.zip" /tmp/source.zip --region "${region}"
+unzip -oq /tmp/source.zip -d "$APP_DIR"
+rm -f /tmp/source.zip
+
+# The sandbox override: worker concurrency and per-container memory ceilings.
+# The repository's own docker-compose.yml is used UNMODIFIED alongside it.
+install -m 0644 "$BOOT_DIR/docker-compose.sandbox.yml" "$APP_DIR/docker-compose.sandbox.yml"
+
+# ------------------------------------------------------------------------------
+# Configuration
+# ------------------------------------------------------------------------------
+mark "rendering-env"
+"$BOOT_DIR/render-env.sh"
+
+# ------------------------------------------------------------------------------
+# Build.
+#
+# Sequentially, on purpose. `docker compose build` would build the backend and
+# frontend images concurrently, and two BuildKit jobs at once is how a 4 GiB box
+# gets OOM-killed. api, worker and beat all run the same image, so there are only
+# two builds to do.
+# ------------------------------------------------------------------------------
+mark "building-backend-image"
+cd "$APP_DIR"
+docker compose -f docker-compose.yml -f docker-compose.sandbox.yml build api
+
+mark "building-frontend-image"
+docker compose -f docker-compose.yml -f docker-compose.sandbox.yml build web
+
+mark "starting-services"
+docker compose -f docker-compose.yml -f docker-compose.sandbox.yml \
+  ${compose_profile_flags} up -d
+
+systemctl restart caddy
+
+# ------------------------------------------------------------------------------
+# Wait for the API to report healthy before declaring success. The api container
+# runs `alembic upgrade head` before uvicorn, so this also covers the migration.
+# ------------------------------------------------------------------------------
+mark "waiting-for-health"
+for attempt in $(seq 1 60); do
+  if curl -fsS http://127.0.0.1:8000/health >/dev/null 2>&1; then
+    mark "ready"
+    echo "https://${hostname} is up"
+    exit 0
+  fi
+  sleep 10
+done
+
+fail "api did not become healthy within 10 minutes (docker compose logs api)"

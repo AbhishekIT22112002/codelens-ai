@@ -1,0 +1,92 @@
+#!/bin/bash
+# ==============================================================================
+# Redeploy in place. Invoked from the laptop via `./sandbox.sh redeploy`, which runs it
+# through SSM Send-Command -- no SSH, no open port.
+#
+# Pulls the current source bundle and boot config from S3, re-renders .env from
+# SSM, rebuilds the two images and restarts. The Docker VOLUMES are untouched, so
+# the Postgres database, the Redis state and the Qdrant collection all survive.
+#
+# Use `terraform destroy` (or `./sandbox.sh destroy`) if you actually want a clean slate.
+# ==============================================================================
+set -euo pipefail
+
+exec > >(tee -a /var/log/codelens-redeploy.log) 2>&1
+
+APP_DIR=/opt/codelens/app
+BOOT_DIR=/opt/codelens/bootstrap
+STATUS=/opt/codelens/STATUS
+
+export AWS_DEFAULT_REGION="${region}"
+
+mark() { echo "$1" > "$STATUS"; echo "=== [$(date -Is)] $1 ==="; }
+trap 'mark "redeploy failed at line $LINENO"' ERR
+
+mark "redeploy: fetching config"
+aws s3 sync --delete "s3://${bucket}/bootstrap/" "$BOOT_DIR/" --region "${region}"
+chmod +x "$BOOT_DIR"/*.sh
+
+mark "redeploy: fetching source"
+aws s3 cp "s3://${bucket}/source.zip" /tmp/source.zip --region "${region}"
+
+# Extract to a staging directory, then rsync INTO the app directory.
+#
+# The obvious implementation -- unpack to app.new, `mv app app.old`, `mv app.new
+# app` -- is wrong here, and silently so. A Docker bind mount resolves to an
+# INODE when the container is created, not to a path. Swapping the directory
+# leaves every already-running container bound to the old inode, which this
+# script then deletes; the mount survives as an empty directory. Grafana lost its
+# provisioning and dashboards exactly this way and answered
+# "Failed to load home dashboard" while the file sat correctly on the host.
+#
+# rsync updates in place, so the directory inodes that containers are bound to
+# never change. --delete still removes files deleted from the repository, which
+# was the reason for the swap in the first place.
+rm -rf /tmp/app.new
+install -d /tmp/app.new
+unzip -oq /tmp/source.zip -d /tmp/app.new
+rm -f /tmp/source.zip
+
+install -m 0644 "$BOOT_DIR/docker-compose.sandbox.yml" /tmp/app.new/docker-compose.sandbox.yml
+
+install -d "$APP_DIR"
+# .env is generated on the box from SSM and is not in the bundle; --delete would
+# otherwise remove it and take the whole stack down on the next `up`.
+rsync -a --delete --exclude '.env' /tmp/app.new/ "$APP_DIR/"
+rm -rf /tmp/app.new
+
+mark "redeploy: rendering env"
+"$BOOT_DIR/render-env.sh"
+
+# Sequential builds; see setup.sh for why two concurrent BuildKit jobs is a bad
+# idea on 4 GiB.
+mark "redeploy: building backend image"
+cd "$APP_DIR"
+docker compose -f docker-compose.yml -f docker-compose.sandbox.yml build api
+
+mark "redeploy: building frontend image"
+docker compose -f docker-compose.yml -f docker-compose.sandbox.yml build web
+
+mark "redeploy: restarting services"
+docker compose -f docker-compose.yml -f docker-compose.sandbox.yml \
+  ${compose_profile_flags} up -d --remove-orphans
+
+install -m 0644 "$BOOT_DIR/Caddyfile" /etc/caddy/Caddyfile
+systemctl reload caddy || systemctl restart caddy
+
+# Reclaim the space taken by the images this build superseded. On a 50 GiB disk
+# that adds up quickly across redeploys.
+docker image prune -f >/dev/null 2>&1 || true
+rm -rf /opt/codelens/app.old
+
+mark "redeploy: waiting for health"
+for attempt in $(seq 1 60); do
+  if curl -fsS http://127.0.0.1:8000/health >/dev/null 2>&1; then
+    mark "ready"
+    exit 0
+  fi
+  sleep 5
+done
+
+mark "redeploy failed: api unhealthy after 5 minutes"
+exit 1

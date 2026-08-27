@@ -1,0 +1,43 @@
+# ==============================================================================
+# Copy to terraform.tfvars and edit. Every value below is already the default --
+# this file exists to show the knobs that actually matter, not to be required.
+# ==============================================================================
+
+# --- Account safety -----------------------------------------------------------
+# Leave these alone unless the personal account changes. The provider refuses to
+# apply if the resolved credentials belong to any other account.
+aws_account_id = "913771848281"
+aws_profile    = "codelens-personal"
+aws_region     = "us-east-1"
+
+# --- Size ---------------------------------------------------------------------
+# t3.medium (2 vCPU / 4 GiB) is the minimum that runs the full stack with 1-2
+# users. t3.small will OOM during the docker build.
+instance_type      = "t3.medium"
+root_volume_gb     = 50
+worker_concurrency = 1
+
+# --- Hostname -----------------------------------------------------------------
+# Empty derives <elastic-ip>.sslip.io, which needs no registration. Set a real
+# name here if Let's Encrypt fails for sslip.io (see variables.tf for why it can),
+# then point that name's A record at `terraform output public_ip`.
+#
+#   site_hostname = "abhishek-codelens.duckdns.org"
+site_hostname = ""
+
+# --- LLM ----------------------------------------------------------------------
+# The key itself is NOT set here -- it goes into SSM after apply:
+#   ./sandbox.sh set-secret NAME=GEMINI_API_KEY VALUE=AIza...
+llm_provider        = "gemini"
+llm_model           = "gemini-2.0-flash"
+embedding_provider  = "gemini"
+embedding_dimension = 768
+
+# --- Access -------------------------------------------------------------------
+# Empty means no inbound SSH at all; use `./sandbox.sh exec` / `shell` instead.
+# To open it: ssh_ingress_cidrs = ["125.17.251.66/32"]
+ssh_ingress_cidrs = []
+
+# --- Cost guardrail -----------------------------------------------------------
+budget_limit_usd   = 139
+budget_alert_email = "abhishek.anand@shipiq.ai"

@@ -1,0 +1,32 @@
+# ==============================================================================
+# Sandbox stack — never commit any of this.
+# ==============================================================================
+
+# Local state. Contains the generated SECRET_KEY, the Postgres password and the
+# SSH private key in PLAINTEXT. There is no remote backend for this stack, so
+# this file is the only copy -- back it up somewhere private if you care about
+# being able to `terraform destroy` cleanly, but keep it out of git.
+terraform.tfstate
+terraform.tfstate.*
+.terraform/
+.terraform.lock.hcl
+crash.log
+
+# Real variable values (may name a private hostname or email).
+terraform.tfvars
+*.auto.tfvars
+
+# Build products: the source bundle uploaded to S3 and the generated SSH key.
+build/
+
+# GitHub App private key, if it is downloaded into this directory.
+*.pem
+
+# Python bytecode from local syntax checks.
+__pycache__/
+
+# Saved plan files. A plan embeds the full resource graph including the values
+# Terraform generated -- SECRET_KEY, the Postgres password, the SSH private key --
+# in cleartext. Never commit one.
+tfplan
+*.tfplan

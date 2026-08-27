@@ -1,0 +1,36 @@
+#!/bin/bash
+# ==============================================================================
+# First-boot bootstrap. Deliberately tiny.
+#
+# user_data is capped at 16 KB and is baked into the instance, so changing it
+# means replacing the box. Everything that might need to change lives in
+# s3://${bucket}/bootstrap/ instead, which `redeploy.sh` can re-sync in place.
+# This script's only job is: get the tools needed to fetch that, then hand over.
+# ==============================================================================
+set -euo pipefail
+
+exec > >(tee -a /var/log/codelens-bootstrap.log) 2>&1
+echo "=== codelens bootstrap starting $(date -Is) ==="
+
+export AWS_DEFAULT_REGION="${region}"
+
+dnf -y install unzip tar git
+
+mkdir -p /opt/codelens/bootstrap
+
+# The instance profile is attached at launch, but IMDS can take a moment to
+# serve credentials for it. Retry rather than fail the whole boot on a race.
+for attempt in 1 2 3 4 5 6 7 8 9 10; do
+  if aws s3 sync "s3://${bucket}/bootstrap/" /opt/codelens/bootstrap/ --region "${region}"; then
+    break
+  fi
+  echo "bootstrap sync attempt $attempt failed; retrying in 10s"
+  sleep 10
+done
+
+chmod +x /opt/codelens/bootstrap/*.sh
+
+# Tells setup.sh that stdout/stderr are ALREADY teed into the log by the block
+# above, so it does not attach a second tee and write every line twice.
+export CODELENS_LOG_ATTACHED=1
+exec /opt/codelens/bootstrap/setup.sh
