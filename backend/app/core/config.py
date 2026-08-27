@@ -106,6 +106,24 @@ class Settings(BaseSettings):
     gemini_embedding_model: str = "text-embedding-004"
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
 
+    # AWS Bedrock — Anthropic models with NO API key anywhere in the system.
+    #
+    # Every other provider needs a secret in the environment. Bedrock authenticates with
+    # SigV4 over the ambient AWS credential chain, which on a deployed instance is the
+    # EC2 instance role: there is no LLM credential to store, rotate, leak or commit.
+    #
+    # ``bedrock_region`` falls back to AWS_REGION/AWS_DEFAULT_REGION and then us-east-1.
+    # ``bedrock_model_id`` is usually an INFERENCE PROFILE id (the ``us.`` prefix), not a
+    # bare model id: current Anthropic models on Bedrock can only be invoked through one,
+    # and a bare id fails with ValidationException.
+    bedrock_region: str | None = None
+    bedrock_model_id: str = "us.anthropic.claude-sonnet-4-5-20250929-v1:0"
+    bedrock_embedding_model: str = "amazon.titan-embed-text-v2:0"
+    #: Titan Text Embeddings V2 embeds ONE text per call, so a batch is N calls issued
+    #: concurrently. Kept low: the worker container is memory-capped and Bedrock applies
+    #: per-account request quotas.
+    bedrock_embedding_concurrency: int = 4
+
     # ----------------------------------------------------------------- embeddings ----
     embedding_provider: str = "hash"
     embedding_model: str = "all-MiniLM-L6-v2"

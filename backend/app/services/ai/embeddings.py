@@ -27,10 +27,13 @@ partial failure can never write a vector of the wrong shape.
 from __future__ import annotations
 
 import hashlib
+import json
 import math
+import os
 import re
 from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from typing import Any, Final, Protocol, runtime_checkable
 
@@ -45,6 +48,7 @@ __all__ = [
     "DEFAULT_MODEL_DIMENSIONS",
     "NGRAM_SIZE",
     "SUPPORTED_EMBEDDING_PROVIDERS",
+    "BedrockEmbedder",
     "Embedder",
     "GeminiEmbedder",
     "HashingEmbedder",
@@ -65,6 +69,7 @@ SUPPORTED_EMBEDDING_PROVIDERS: Final[tuple[str, ...]] = (
     "hash",
     "sentence-transformers",
     "openai",
+    "bedrock",
     "gemini",
     "ollama",
 )
@@ -77,6 +82,12 @@ DEFAULT_MODEL_DIMENSIONS: Final[Mapping[str, int]] = {
     "text-embedding-3-small": 1536,
     "text-embedding-3-large": 3072,
     "text-embedding-ada-002": 1536,
+    # AWS Bedrock. Titan v2 is Matryoshka-truncatable to 512 or 256; the entry here
+    # is its native width and BedrockEmbedder reports the configured one instead.
+    "amazon.titan-embed-text-v2:0": 1024,
+    "amazon.titan-embed-text-v1": 1536,
+    "cohere.embed-english-v3": 1024,
+    "cohere.embed-multilingual-v3": 1024,
     # Google
     "text-embedding-004": 768,
     "embedding-001": 768,
@@ -654,6 +665,176 @@ class OllamaEmbedder(_HTTPEmbedder):
 # --------------------------------------------------------------------- the factory ---
 
 #: ``EMBEDDING_PROVIDER`` aliases -> canonical provider name.
+#: Titan embeds exactly one text per InvokeModel call, so a batch of N is N calls.
+#: Cohere on Bedrock takes up to 96 texts in one call, which is why it is worth the
+#: extra branch in :meth:`BedrockEmbedder._embed_batch`.
+_COHERE_MAX_BATCH: Final[int] = 96
+
+
+class BedrockEmbedder(_BaseEmbedder):
+    """Embeddings from Amazon Bedrock, with no API key.
+
+    Like :class:`~app.services.ai.llm.BedrockProvider`, authentication is SigV4 over the
+    ambient AWS credential chain - the EC2 instance role on a deployed box - so there is
+    no secret to store or rotate.
+
+    Two model families are handled because they have genuinely different shapes:
+
+    ``amazon.titan-embed-text-v2:0`` (default)
+        One text per request, Matryoshka-truncatable to 1024, 512 or 256 dimensions via
+        the ``dimensions`` field. A batch therefore becomes N concurrent requests, capped
+        by ``BEDROCK_EMBEDDING_CONCURRENCY`` - unbounded fan-out would trip Bedrock's
+        per-account request quota and blow the worker's memory ceiling at the same time.
+
+    ``cohere.embed-*-v3``
+        Up to 96 texts per request, fixed 1024 dimensions. Much better for indexing a
+        whole repository, and used as a single call when selected.
+
+    ``EMBEDDING_DIMENSION`` is honoured only where the model actually supports it; for a
+    fixed-width model the true width is reported instead, so
+    ``QdrantStore.ensure_collection`` is told the real number and cannot create a
+    collection that silently mismatches the vectors written into it.
+    """
+
+    #: Model used when ``EMBEDDING_MODEL`` names something that is not a Bedrock model.
+    DEFAULT_MODEL: Final[str] = "amazon.titan-embed-text-v2:0"
+
+    #: Widths Titan v2 can be truncated to.
+    _TITAN_V2_DIMENSIONS: Final[frozenset[int]] = frozenset({256, 512, 1024})
+
+    def __init__(
+        self,
+        *,
+        region: str | None = None,
+        model: str | None = None,
+    ) -> None:
+        configured = (model or settings.bedrock_embedding_model or "").strip()
+        self.model = configured or self.DEFAULT_MODEL
+        self.is_cohere = self.model.startswith("cohere.")
+        self.is_titan_v2 = self.model.startswith("amazon.titan-embed-text-v2")
+
+        native = DEFAULT_MODEL_DIMENSIONS.get(self.model, 1024)
+        if self.is_titan_v2 and settings.embedding_dimension in self._TITAN_V2_DIMENSIONS:
+            width = int(settings.embedding_dimension)
+        else:
+            width = native
+            if self.is_titan_v2 and settings.embedding_dimension != native:
+                _warn_once(
+                    "bedrock:dimension",
+                    "bedrock_embedding_dimension_unsupported",
+                    configured=settings.embedding_dimension,
+                    using=native,
+                    supported=sorted(self._TITAN_V2_DIMENSIONS),
+                )
+
+        super().__init__(name="bedrock", dimension=width)
+
+        self.region = (
+            region
+            or settings.bedrock_region
+            or os.environ.get("AWS_REGION")
+            or os.environ.get("AWS_DEFAULT_REGION")
+            or "us-east-1"
+        )
+        self._client: Any | None = None
+
+    @property
+    def client(self) -> Any:
+        """The lazily-created, long-lived bedrock-runtime client."""
+        if self._client is None:
+            import boto3
+            from botocore.config import Config
+
+            self._client = boto3.client(
+                "bedrock-runtime",
+                region_name=self.region,
+                config=Config(
+                    retries={"max_attempts": 3, "mode": "standard"},
+                    connect_timeout=_CONNECT_TIMEOUT_SECONDS,
+                    read_timeout=_EMBED_TIMEOUT_SECONDS,
+                    # botocore's default pool is 10; a larger fan-out would queue on it.
+                    max_pool_connections=max(10, settings.bedrock_embedding_concurrency * 2),
+                    user_agent_extra="codelens-ai",
+                ),
+            )
+        return self._client
+
+    def close(self) -> None:
+        """Drop the client; botocore owns its own connection-pool teardown."""
+        self._client = None
+
+    @property
+    def available(self) -> bool:
+        """``True`` when boto3 is importable and the AWS credential chain resolves."""
+        try:
+            import boto3
+        except ImportError:  # pragma: no cover - boto3 is in requirements.txt
+            return False
+        try:
+            return boto3.Session(region_name=self.region).get_credentials() is not None
+        except Exception:  # noqa: BLE001 - any resolution failure means unusable
+            return False
+
+    def _invoke(self, payload: Mapping[str, Any]) -> Mapping[str, Any]:
+        """One InvokeModel round trip, returning the decoded body.
+
+        Errors are raised as plain ``RuntimeError`` on purpose: ``_embed_batch_safely``
+        catches everything and degrades that batch to the hashing embedder at the same
+        width, so a Bedrock outage slows retrieval quality rather than failing an index.
+        """
+        response = self.client.invoke_model(
+            modelId=self.model,
+            accept="application/json",
+            contentType="application/json",
+            body=json.dumps(payload),
+        )
+        return json.loads(response["body"].read())
+
+    def _embed_one(self, text: str) -> list[float]:
+        """Embed a single text with Titan."""
+        payload: dict[str, Any] = {"inputText": text}
+        if self.is_titan_v2:
+            payload["dimensions"] = self.dimension
+            payload["normalize"] = True
+        body = self._invoke(payload)
+        return [float(value) for value in (body.get("embedding") or [])]
+
+    def _embed_batch(self, texts: Sequence[str]) -> list[list[float]]:
+        """Embed one batch, using whichever shape the selected model supports."""
+        if not texts:
+            return []
+
+        if self.is_cohere:
+            vectors: list[list[float]] = []
+            for start in range(0, len(texts), _COHERE_MAX_BATCH):
+                chunk = texts[start : start + _COHERE_MAX_BATCH]
+                body = self._invoke(
+                    {"texts": list(chunk), "input_type": "search_document", "truncate": "END"}
+                )
+                vectors.extend(body.get("embeddings") or [])
+            return self._coerce(vectors)
+
+        # Titan: one call per text. Sequentially this would dominate index time, so the
+        # batch fans out - bounded, because Bedrock enforces per-account request quotas.
+        workers = max(1, min(int(settings.bedrock_embedding_concurrency), len(texts)))
+        if workers == 1:
+            return self._coerce([self._embed_one(text) for text in texts])
+
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="bedrock-embed") as pool:
+            # executor.map preserves input order, which _BaseEmbedder.embed relies on.
+            return self._coerce(list(pool.map(self._embed_one, texts)))
+
+    def _coerce(self, vectors: Sequence[Sequence[float]]) -> list[list[float]]:
+        """Coerce to floats and verify the width, as ``_HTTPEmbedder`` does."""
+        out = [[float(value) for value in vector] for vector in vectors]
+        for vector in out:
+            if len(vector) != self.dimension:
+                raise ValueError(
+                    f"{self.name} returned {len(vector)} dimensions, expected {self.dimension}"
+                )
+        return out
+
+
 _PROVIDER_ALIASES: Final[Mapping[str, str]] = {
     "hash": "hash",
     "hashing": "hash",
@@ -665,6 +846,9 @@ _PROVIDER_ALIASES: Final[Mapping[str, str]] = {
     "st": "sentence-transformers",
     "minilm": "sentence-transformers",
     "openai": "openai",
+    "bedrock": "bedrock",
+    "aws": "bedrock",
+    "titan": "bedrock",
     "gemini": "gemini",
     "google": "gemini",
     "ollama": "ollama",
@@ -683,7 +867,11 @@ def _build_embedder(provider: str) -> Embedder:
         embedder.ensure_loaded()
         return embedder
     if provider == "openai":
-        remote: OpenAIEmbedder | GeminiEmbedder | OllamaEmbedder = OpenAIEmbedder()
+        remote: OpenAIEmbedder | GeminiEmbedder | OllamaEmbedder | BedrockEmbedder = (
+            OpenAIEmbedder()
+        )
+    elif provider == "bedrock":
+        remote = BedrockEmbedder()
     elif provider == "gemini":
         remote = GeminiEmbedder()
     elif provider == "ollama":

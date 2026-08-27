@@ -35,6 +35,7 @@ our request rather than a blip in theirs.
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 from collections import defaultdict
@@ -67,6 +68,7 @@ __all__ = [
     "RETRY_ATTEMPTS",
     "SUPPORTED_LLM_PROVIDERS",
     "AnthropicProvider",
+    "BedrockProvider",
     "EvidenceRecord",
     "GeminiProvider",
     "LLMMessage",
@@ -96,6 +98,7 @@ SUPPORTED_LLM_PROVIDERS: Final[tuple[str, ...]] = (
     "mock",
     "openai",
     "anthropic",
+    "bedrock",
     "gemini",
     "ollama",
 )
@@ -105,12 +108,22 @@ SUPPORTED_LLM_PROVIDERS: Final[tuple[str, ...]] = (
 DEFAULT_MODELS: Final[Mapping[str, str]] = {
     "openai": "gpt-4o-mini",
     "anthropic": "claude-3-5-haiku-latest",
+    "bedrock": "openai.gpt-oss-120b-1:0",
     "gemini": "gemini-2.0-flash",
     "ollama": "qwen2.5-coder:3b",
     "mock": "mock",
 }
 
 #: Model-id prefixes that identify a vendor, used by :func:`_resolve_model`.
+#:
+#: "bedrock" is deliberately ABSENT. Bedrock is a platform, not a vendor: it serves
+#: Anthropic, Amazon, Meta, Mistral, DeepSeek, Qwen, NVIDIA, OpenAI and Writer models,
+#: and the list changes without notice. A prefix allow-list here would silently
+#: rewrite any id it did not recognise back to the default model -- so a valid
+#: BEDROCK_MODEL_ID of "openai.gpt-oss-120b-1:0" would quietly run something else.
+#: _resolve_model returns the configured id unchanged when a provider has no entry,
+#: which is the correct behaviour: the id is explicit configuration, and Bedrock
+#: reports a bad one clearly.
 _MODEL_PREFIXES: Final[Mapping[str, tuple[str, ...]]] = {
     "openai": ("gpt", "o1", "o3", "o4", "chatgpt", "text-davinci"),
     "anthropic": ("claude",),
@@ -1872,6 +1885,363 @@ def _anthropic_text(body: Mapping[str, Any], *, structured: bool) -> str:
     return "".join(parts)
 
 
+# -------------------------------------------------------------------- Bedrock provider ---
+
+#: Bedrock pins the Anthropic wire format with a BODY field rather than a header, and
+#: uses its own value for it.
+BEDROCK_ANTHROPIC_VERSION: Final[str] = "bedrock-2023-05-31"
+
+#: Bedrock error codes meaning "these credentials may not do this" - never worth a retry.
+#: In practice AccessDeniedException is overwhelmingly "model access was never enabled
+#: for this account and region" rather than a broken credential, so the log says so.
+_BEDROCK_AUTH_CODES: Final[frozenset[str]] = frozenset(
+    {
+        "AccessDeniedException",
+        "UnrecognizedClientException",
+        "ExpiredTokenException",
+        "InvalidSignatureException",
+    }
+)
+
+#: Transient Bedrock error codes. boto3 has already retried these to exhaustion by the
+#: time they surface here; they are mapped anyway so the metric label and the
+#: ``retryable`` flag on the raised error stay truthful.
+_BEDROCK_THROTTLE_CODES: Final[frozenset[str]] = frozenset(
+    {
+        "ThrottlingException",
+        "TooManyRequestsException",
+        "ServiceQuotaExceededException",
+    }
+)
+
+
+class BedrockProvider(_ProviderBase):
+    """Any Bedrock chat model, through the ``Converse`` API.
+
+    Converse rather than ``InvokeModel`` because ``InvokeModel`` takes a different
+    request body per vendor - Anthropic's Messages format, Nova's, Llama's - while
+    Converse normalises all of them behind one shape, including tool use. That matters
+    here for a practical reason, not a stylistic one: **Anthropic models on Bedrock
+    require a one-off "use case details" form** submitted through the console, and until
+    it is, every Anthropic invoke fails. Amazon Nova has no such gate. Converse means
+    switching between them is a change to ``BEDROCK_MODEL_ID`` and nothing else.
+
+    **There is no API key.** Authentication is SigV4 over the ambient AWS credential
+    chain, which on a deployed instance is the EC2 instance role - so no LLM credential
+    exists to put in Parameter Store, rotate, or leak. That is the reason to prefer
+    Bedrock for a deployment already living in AWS.
+
+    Structured output is a single tool pinned with ``toolChoice``, the same trick
+    :class:`AnthropicProvider` uses. Not every model supports forcing a specific tool
+    (Llama 3.3 rejects ``toolConfig.toolChoice.tool`` outright), so the first rejection
+    permanently downgrades this instance to unforced tool use; ``complete_json`` still
+    extracts and validates the JSON, and re-asks once if it has to.
+
+    boto3 rather than httpx, unlike every other provider in this module, because SigV4
+    signing, IMDSv2 credential discovery and automatic credential refresh are precisely
+    the things not worth reimplementing. Retries are therefore boto3's, which is why
+    this extends :class:`_ProviderBase` and not :class:`_HTTPProvider`.
+    """
+
+    def __init__(
+        self,
+        *,
+        region: str | None = None,
+        model: str | None = None,
+        fallback_to_mock: bool = True,
+    ) -> None:
+        configured = model or settings.bedrock_model_id or settings.llm_model
+        super().__init__(
+            name="bedrock",
+            model=_resolve_model("bedrock", configured),
+            fallback_to_mock=fallback_to_mock,
+        )
+        self.region = (
+            region
+            or settings.bedrock_region
+            or os.environ.get("AWS_REGION")
+            or os.environ.get("AWS_DEFAULT_REGION")
+            or "us-east-1"
+        )
+        self._client: Any | None = None
+        self._unavailable_reason: str | None = None
+
+        # Flipped off permanently the first time the model rejects a pinned tool.
+        self._supports_forced_tool = True
+
+    @property
+    def client(self) -> Any:
+        """The lazily-created, long-lived bedrock-runtime client."""
+        if self._client is None:
+            import boto3
+            from botocore.config import Config
+
+            self._client = boto3.client(
+                "bedrock-runtime",
+                region_name=self.region,
+                config=Config(
+                    retries={"max_attempts": RETRY_ATTEMPTS, "mode": "standard"},
+                    connect_timeout=_CONNECT_TIMEOUT_SECONDS,
+                    read_timeout=float(settings.llm_timeout_seconds),
+                    user_agent_extra="codelens-ai",
+                ),
+            )
+        return self._client
+
+    def close(self) -> None:
+        """Drop the client; botocore owns its own connection-pool teardown."""
+        self._client = None
+
+    @property
+    def available(self) -> bool:
+        """``True`` when boto3 is importable and the credential chain resolves.
+
+        For every other provider "configured" means "an API key is set". Here it means
+        "the AWS SDK can find credentials" - from an instance role, a shared profile, or
+        the environment. Checking at selection time rather than mid-analysis is what
+        lets :func:`get_llm_provider` log one clear warning and fall back to the mock,
+        instead of failing the first pull request that arrives.
+
+        This deliberately does NOT verify model access; that is an account-level
+        entitlement and surfaces as ``AccessDeniedException`` on the first call, with a
+        log line saying exactly which console page fixes it.
+        """
+        try:
+            import boto3
+        except ImportError:  # pragma: no cover - boto3 is in requirements.txt
+            self._unavailable_reason = "boto3 is not installed"
+            return False
+
+        try:
+            credentials = boto3.Session(region_name=self.region).get_credentials()
+        except Exception as exc:  # noqa: BLE001 - any resolution failure means unusable
+            self._unavailable_reason = redact_secrets(str(exc))[:200]
+            return False
+
+        if credentials is None:
+            self._unavailable_reason = (
+                "no AWS credentials found (instance role, shared profile or environment)"
+            )
+            return False
+        return True
+
+    def _invoke(
+        self,
+        messages: Sequence[LLMMessage],
+        *,
+        max_tokens: int,
+        temperature: float,
+        json_schema: dict[str, Any] | None,
+    ) -> LLMResponse:
+        """Call ``Converse`` and normalise the reply."""
+        system_prompt, turns = _split_system(messages)
+
+        # Converse rejects an empty message list, and a conversation that was nothing
+        # but system prompts would produce one.
+        if not turns:
+            turns = [LLMMessage(role="user", content=system_prompt or "Continue.")]
+            system_prompt = ""
+
+        request: dict[str, Any] = {
+            "modelId": self.model,
+            "messages": [
+                {
+                    "role": ("assistant" if m.role == "assistant" else "user"),
+                    "content": [{"text": m.content}],
+                }
+                for m in turns
+            ],
+            "inferenceConfig": {"maxTokens": max_tokens, "temperature": temperature},
+        }
+        if system_prompt:
+            request["system"] = [{"text": system_prompt}]
+
+        body = self._converse(request, json_schema)
+
+        text = _bedrock_text(body, structured=json_schema is not None)
+        usage = body.get("usage") or {}
+        tokens_in = int(usage.get("inputTokens") or 0)
+        tokens_out = int(usage.get("outputTokens") or 0)
+        return LLMResponse(
+            text=text,
+            model=self.model,
+            tokens_in=tokens_in,
+            tokens_out=tokens_out,
+            cost_usd=estimate_cost_usd(tokens_in, tokens_out),
+            provider=self.name,
+            finish_reason=body.get("stopReason"),
+            raw=body if isinstance(body, dict) else {},
+        )
+
+    def _tool_config(self, json_schema: Mapping[str, Any], *, force: bool) -> dict[str, Any]:
+        """One tool whose input schema IS the requested schema."""
+        config: dict[str, Any] = {
+            "tools": [
+                {
+                    "toolSpec": {
+                        "name": _ANTHROPIC_JSON_TOOL,
+                        "description": (
+                            "Return the structured result. Call this tool exactly once "
+                            "and put the entire answer in its arguments."
+                        ),
+                        "inputSchema": {"json": dict(json_schema)},
+                    }
+                }
+            ]
+        }
+        if force:
+            config["toolChoice"] = {"tool": {"name": _ANTHROPIC_JSON_TOOL}}
+        return config
+
+    def _converse(
+        self, request: dict[str, Any], json_schema: dict[str, Any] | None
+    ) -> Mapping[str, Any]:
+        """Issue the call, translating botocore failures into this module's taxonomy.
+
+        Everything downstream - :func:`_classify_failure`, the degradation path, the
+        metric labels - is written against ``_AuthFailure``, ``_RetryableStatusError``
+        and :class:`ExternalServiceError`. Translating here stops botocore's exception
+        hierarchy leaking into any of it.
+        """
+        from botocore.exceptions import BotoCoreError, ClientError
+
+        if json_schema is not None:
+            request["toolConfig"] = self._tool_config(json_schema, force=self._supports_forced_tool)
+
+        try:
+            return self.client.converse(**request)
+        except ClientError as exc:
+            # Some models accept tools but refuse to be pinned to one. That is a
+            # capability difference, not a failure: drop the pin, remember it, retry.
+            if self._supports_forced_tool and _is_tool_choice_rejection(exc):
+                _warn_once(
+                    f"bedrock:toolchoice:{self.model}",
+                    "bedrock_forced_tool_unsupported",
+                    model=self.model,
+                    detail="falling back to unforced tool use; complete_json still validates",
+                )
+                self._supports_forced_tool = False
+                if json_schema is not None:
+                    request["toolConfig"] = self._tool_config(json_schema, force=False)
+                try:
+                    return self.client.converse(**request)
+                except ClientError as retry_exc:
+                    raise self._translate(retry_exc) from retry_exc
+            raise self._translate(exc) from exc
+        except BotoCoreError as exc:
+            # Never reached the service: endpoint resolution, the connection itself, or
+            # a credential refresh that failed mid-flight.
+            raise ExternalServiceError(
+                f"bedrock could not be reached in {self.region}",
+                service=self.name,
+                details={"error": redact_secrets(str(exc))[:300], "region": self.region},
+                retryable=True,
+            ) from exc
+
+    def _translate(self, exc: Any) -> BaseException:
+        """Map a botocore ``ClientError`` onto this module's exception taxonomy."""
+        error = exc.response.get("Error") or {}
+        code = str(error.get("Code") or "")
+        status = int((exc.response.get("ResponseMetadata") or {}).get("HTTPStatusCode") or 0)
+        message = redact_secrets(str(error.get("Message") or ""))[:500]
+
+        if code in _BEDROCK_AUTH_CODES or status in _AUTH_STATUS_CODES:
+            logger.error(
+                "bedrock_access_denied",
+                model=self.model,
+                region=self.region,
+                code=code,
+                aws_message=message,
+                hint=(
+                    "if the model is Anthropic, submit the one-off use case details form "
+                    "(Bedrock console -> any Anthropic model -> playground); Amazon Nova "
+                    "models need no form. Also confirm the caller has bedrock:InvokeModel"
+                ),
+            )
+            return _AuthFailure(status or 403)
+
+        if code in _BEDROCK_THROTTLE_CODES or status == 429:
+            return _RetryableStatusError(429, message)
+
+        if status >= 500:
+            return _RetryableStatusError(status, message)
+
+        if code == "ResourceNotFoundException":
+            # Bedrock returns this for several unrelated problems and only its own
+            # message distinguishes them, so log that verbatim rather than guessing.
+            logger.error(
+                "bedrock_model_not_found",
+                model=self.model,
+                region=self.region,
+                aws_message=message,
+                hint=(
+                    "one of: (a) an Anthropic model whose use case details form has not "
+                    "been submitted for this account; (b) a bare model id where a "
+                    "cross-region INFERENCE PROFILE id (the 'us.' prefix) is required; "
+                    "(c) a model not offered in this region"
+                ),
+            )
+
+        return ExternalServiceError(
+            f"bedrock rejected the request ({code or status})",
+            service=self.name,
+            details={
+                "code": code,
+                "status": status,
+                "model": self.model,
+                "region": self.region,
+                "message": message,
+            },
+        )
+
+
+def _is_tool_choice_rejection(exc: Any) -> bool:
+    """True when the model accepts tools but not a PINNED tool."""
+    message = str((exc.response.get("Error") or {}).get("Message") or "")
+    return "toolChoice" in message
+
+
+def _bedrock_text(body: Mapping[str, Any], *, structured: bool) -> str:
+    """Extract text, or the forced tool's JSON arguments, from a Converse response.
+
+    Reasoning models return TWO content blocks: a ``reasoningContent`` block holding
+    the chain of thought, then a ``text`` block with the answer. Only the answer is
+    wanted, so reasoning blocks are skipped rather than concatenated -- otherwise the
+    model's private deliberation would be published into a pull request comment.
+    """
+    blocks = ((body.get("output") or {}).get("message") or {}).get("content") or []
+
+    if structured:
+        for block in blocks:
+            if isinstance(block, Mapping) and "toolUse" in block:
+                return json.dumps((block["toolUse"] or {}).get("input") or {})
+
+    text = "".join(
+        str(block.get("text") or "")
+        for block in blocks
+        if isinstance(block, Mapping) and "text" in block
+    )
+
+    # A reasoning model that runs out of budget mid-thought emits reasoningContent and
+    # no text at all, which would otherwise surface as a silently empty summary.
+    if not text and body.get("stopReason") == "max_tokens":
+        reasoned = any(
+            isinstance(block, Mapping) and "reasoningContent" in block for block in blocks
+        )
+        if reasoned:
+            _warn_once(
+                "bedrock:reasoning_budget",
+                "bedrock_reasoning_consumed_output_budget",
+                stop_reason="max_tokens",
+                hint=(
+                    "the model spent its entire output budget reasoning and emitted no "
+                    "answer; raise LLM_MAX_TOKENS or choose a non-reasoning model"
+                ),
+            )
+
+    return text
+
+
 # --------------------------------------------------------------------- Gemini provider ---
 
 
@@ -2061,6 +2431,8 @@ def _build_provider(name: str) -> _ProviderBase:
         return OpenAIProvider()
     if name == "anthropic":
         return AnthropicProvider()
+    if name == "bedrock":
+        return BedrockProvider()
     if name == "gemini":
         return GeminiProvider()
     if name == "ollama":
