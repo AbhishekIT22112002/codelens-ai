@@ -29,7 +29,20 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "tree-sitter==0.26.0",
+    # PINNED TO 0.25.x DELIBERATELY -- DO NOT BUMP WITHOUT RE-RUNNING THE CRASH TEST.
+    #
+    # py-tree-sitter 0.26.0 segfaults against the 0.25.x grammars below. Not on exotic
+    # input: ordinary 7-13 KB JavaScript files, and only sometimes -- scanning the same
+    # 20-file repository twice gave 4 crashes and then 2. The signature is a
+    # use-after-free (the parse succeeds, the tree is freed, and nodes outliving it are
+    # dereferenced), which is why `parse()` crashed while `parse_detailed()` -- whose
+    # caller keeps the tree alive -- did not.
+    #
+    # A SIGSEGV cannot be caught. In a Celery prefork worker it kills the child mid-job
+    # while it still holds the job's lock, so indexing appears to hang until the lock
+    # TTL expires. Measured on the same repository: 0.26.0 -> 4 and 2 crashes per 20
+    # files; 0.25.2 -> 0 and 0.
+    "tree-sitter==0.25.2",
     "tree-sitter-python==0.25.0",
     "tree-sitter-javascript==0.25.0",
     "tree-sitter-typescript==0.23.2",
