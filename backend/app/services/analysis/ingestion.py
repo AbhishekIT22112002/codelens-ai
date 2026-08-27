@@ -33,6 +33,7 @@ import shutil
 import tempfile
 import time
 import uuid
+from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import TracebackType
@@ -213,6 +214,14 @@ class CloneHandle:
             return
         target = self.workspace if self.ephemeral else self.root
         removed = remove_tree(target)
+        if removed and not self.ephemeral:
+            # The persistent layout is ``clone_path/<repository id>/repo``, so removing
+            # the worktree leaves its parent standing -- one empty directory per
+            # repository that nothing ever reclaims. No bytes, but the count only grows.
+            # ``rmdir`` succeeds only while the directory is empty, which keeps this
+            # honest if anything is ever stored beside the worktree.
+            with suppress(OSError):
+                target.parent.rmdir()
         logger.info("clone.removed", root=str(target), removed=removed)
 
     def __enter__(self) -> CloneHandle:
