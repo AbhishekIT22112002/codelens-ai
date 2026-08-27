@@ -28,7 +28,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import cache, lru_cache
-from typing import Any
+from typing import Any, Final
 
 from ..languages import is_test_path, normalize_path
 from ..models import ParsedFile, SourceSpan, content_hash
@@ -119,6 +119,95 @@ def _warn_once(key: str, message: str) -> None:
             return
         _WARNED.add(key)
     logger.warning("%s", message)
+
+
+#: Stack reserved for the thread tree-sitter parses on.
+#:
+#: tree-sitter walks the grammar recursively in C, so deeply nested source exhausts the
+#: thread stack and kills the PROCESS with SIGSEGV. Not an exception that can be caught:
+#: in a Celery prefork worker the child dies mid-job, and the job it was holding stays
+#: locked until its lock TTL expires -- which looks to a user like indexing that hangs
+#: for half an hour. A 20k-deep JavaScript array literal (a generated fixture, a bundled
+#: data blob) is enough to trigger it, and 20k is not rare in `dist/` output.
+#:
+#: A thread's stack size is fixed when the thread is created, so the only way to survive
+#: deeper input is to parse on a thread created with a bigger one. 256 MiB is ~32x the
+#: usual 8 MiB default and costs nothing until touched: it is virtual address space the
+#: kernel maps lazily.
+_PARSE_STACK_BYTES: Final[int] = 256 * 1024 * 1024
+
+#: Bracket nesting past which a file is refused before tree-sitter ever sees it.
+#:
+#: The bigger stack raises the ceiling, it does not remove it, and machine-generated
+#: source has no upper bound. Hand-written code nests to maybe 30; 2000 is far above
+#: anything a human writes and far below what 256 MiB survives, so this rejects only
+#: input that was going to be useless to analyse anyway.
+_MAX_NESTING_DEPTH: Final[int] = 2000
+
+
+def _max_bracket_depth(data: bytes) -> int:
+    """Deepest bracket nesting in ``data``.
+
+    Deliberately crude: it ignores strings and comments, so a file full of unbalanced
+    brackets inside string literals could read deeper than it truly nests. That is the
+    safe direction to be wrong in -- the cost is skipping symbol extraction for one
+    pathological file, against the cost of taking the worker down.
+    """
+    depth = 0
+    deepest = 0
+    for byte in data:
+        if byte in _OPEN_BRACKETS:
+            depth += 1
+            if depth > deepest:
+                deepest = depth
+        elif byte in _CLOSE_BRACKETS and depth > 0:
+            depth -= 1
+    return deepest
+
+
+_OPEN_BRACKETS: Final[frozenset[int]] = frozenset(b"([{")
+_CLOSE_BRACKETS: Final[frozenset[int]] = frozenset(b")]}")
+
+
+def _parse_on_deep_stack(parser: Any, data: bytes, grammar: str) -> Any:
+    """Run ``parser.parse`` on a thread with :data:`_PARSE_STACK_BYTES` of stack.
+
+    ``threading.stack_size`` is process-global and applies to threads created after it
+    is set, so it is restored immediately after the thread is spawned -- otherwise every
+    unrelated thread in the process would also reserve 256 MiB.
+
+    One thread per file costs roughly 50 microseconds, which is invisible next to
+    parsing, and keeps the lifetime of the big stack exactly as long as the parse.
+    """
+    outcome: list[Any] = []
+    failure: list[BaseException] = []
+
+    def run() -> None:
+        try:
+            with _parser_lock(grammar):
+                outcome.append(parser.parse(data))
+        except BaseException as exc:  # re-raised on the calling thread below
+            failure.append(exc)
+
+    try:
+        previous = threading.stack_size(_PARSE_STACK_BYTES)
+    except (ValueError, RuntimeError):
+        # Platform refused the size. Parse inline rather than not at all; the depth
+        # guard above is still in force.
+        with _parser_lock(grammar):
+            return parser.parse(data)
+
+    try:
+        thread = threading.Thread(target=run, name=f"ts-parse-{grammar}", daemon=True)
+        thread.start()
+    finally:
+        threading.stack_size(previous)
+
+    thread.join()
+
+    if failure:
+        raise failure[0]
+    return outcome[0] if outcome else None
 
 
 def _parser_lock(name: str) -> threading.Lock:
@@ -805,9 +894,20 @@ class LanguageParser(ABC):
             )
             return ParseOutput(file=parsed, tree=None, source=data, language=self.language)
 
+        nesting = _max_bracket_depth(data)
+        if nesting > _MAX_NESTING_DEPTH:
+            # Refused rather than attempted: see _MAX_NESTING_DEPTH. The file is still
+            # indexed (loc, hash, language), just without symbols.
+            _add_error(
+                parsed.parse_errors,
+                f"nesting depth {nesting} exceeds {_MAX_NESTING_DEPTH}; "
+                "file indexed without symbols (generated or minified source)",
+            )
+            logger.warning("skipping tree-sitter for %s: nesting depth %d", relative_path, nesting)
+            return ParseOutput(file=parsed, tree=None, source=data, language=self.language)
+
         try:
-            with _parser_lock(grammar):
-                tree = parser.parse(data)
+            tree = _parse_on_deep_stack(parser, data, grammar)
         except Exception as exc:
             logger.warning("tree-sitter failed on %s: %s", relative_path, exc)
             _add_error(parsed.parse_errors, _exception_summary(exc, "tree-sitter parse failed"))
