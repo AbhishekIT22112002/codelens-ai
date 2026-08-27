@@ -367,7 +367,11 @@ class QdrantStore:
                     "start_line": chunk.start_line,
                     "end_line": chunk.end_line,
                     "kind": chunk.kind,
-                    "text": chunk.text,
+                    # The source text is written ONLY when settings.store_chunk_text is
+                    # on. Off by default: see that setting for why. What stays is enough
+                    # to find the code again -- file_path, commit_sha and the line range
+                    # above -- so the retriever can re-read it on demand.
+                    **({"text": chunk.text} if settings.store_chunk_text else {}),
                     "token_estimate": chunk.token_estimate,
                     "is_test": bool(chunk.metadata.get("is_test", False)),
                 },

@@ -197,13 +197,21 @@ class CloneHandle:
     def cleanup(self) -> None:
         """Delete the working tree when this handle owns it.
 
-        A persistent clone is kept deliberately: re-fetching a handful of objects on the
-        next webhook is orders of magnitude cheaper than cloning again.
+        Two things decide this. ``ephemeral`` says whether this handle owns a temporary
+        workspace; ``settings.retain_clones`` says whether a PERSISTENT clone is allowed
+        to outlive the analysis at all.
+
+        Retention is off by default. Keeping the tree makes the next webhook far cheaper
+        -- a fetch of a few objects instead of a full clone -- but it also means a copy
+        of the customer's source sits on the analysis host indefinitely, which is the
+        one thing this product promises not to do. The hourly sweep was never a good
+        enough answer: it leaves an hour-wide window and says nothing about a host that
+        is imaged or snapshotted in between.
         """
-        if not self.ephemeral:
+        if not self.ephemeral and settings.retain_clones:
             logger.debug("clone.retained", root=str(self.root))
             return
-        target = self.workspace or self.root
+        target = self.workspace if self.ephemeral else self.root
         removed = remove_tree(target)
         logger.info("clone.removed", root=str(target), removed=removed)
 

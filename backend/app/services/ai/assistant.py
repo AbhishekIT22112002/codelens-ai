@@ -37,6 +37,7 @@ from app.models.enums import MessageRole
 from app.repositories.conversation import ConversationRepo
 from app.schemas.assistant import AssistantResponse, Citation
 from app.services.ai.context import ContextBuilder
+from app.services.ai.hydration import hydrate
 from app.services.ai.llm import get_llm_provider
 from app.services.ai.prompts import build_qa_prompt
 from app.services.ai.retrieval import HybridRetriever, QueryKind, classify_query
@@ -162,6 +163,15 @@ def answer_question(
         k=max(1, int(max_context_symbols)),
         kind=kind,
     )
+
+    # Re-read the source for the chunks about to be shown to the model.
+    #
+    # The vector store holds where each chunk came from, not what it said -- see
+    # Settings.store_chunk_text. Hydration happens HERE, after ranking, so only the
+    # handful of chunks that survive are fetched rather than everything retrieval
+    # considered. A chunk that cannot be re-read keeps an empty text and the prompt
+    # builder simply cites it without quoting.
+    hydrate(retrieved, repository)
 
     context = ContextBuilder().build_qa_context(text, retrieved, history)
     answer, model, tokens_in, tokens_out = _ask(

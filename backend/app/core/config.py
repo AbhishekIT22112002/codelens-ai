@@ -124,6 +124,38 @@ class Settings(BaseSettings):
     #: per-account request quotas.
     bedrock_embedding_concurrency: int = 4
 
+    # ------------------------------------------------------------ code at rest ----
+    #
+    # Whether the vector store keeps the source text of each chunk beside its vector.
+    #
+    # FALSE BY DEFAULT, AND THAT IS A PRODUCT DECISION, NOT A TUNABLE. Retrieval needs
+    # the text to build a prompt, so the obvious implementation writes every indexed
+    # function body into Qdrant -- which means an analysed repository's source lives, in
+    # full and in plaintext, in a second datastore for as long as the index does. For a
+    # tool customers point at private code, "we do not store your code" is worth more
+    # than the round trip it costs to honour.
+    #
+    # With this off, a point holds the vector plus where the code came from (path,
+    # commit, line range) and the retriever re-reads those lines from GitHub through the
+    # installation token when it actually needs them. Nothing is at rest.
+    #
+    # Turning it on is legitimate for a single-tenant self-hosted deployment where the
+    # index and the source already share a trust boundary, and it removes the GitHub
+    # round trip from every answer.
+    store_chunk_text: bool = False
+
+    #: Whether a working copy survives the analysis that created it.
+    #:
+    #: Off by default, for the same reason as ``store_chunk_text``: a retained clone is
+    #: the customer's source, in full, on the analysis host. Turning it on trades that
+    #: for a much cheaper re-index (a fetch rather than a clone) and is reasonable on a
+    #: single-tenant self-hosted box.
+    retain_clones: bool = False
+
+    #: Chunks hydrated per answer. Retrieval ranks far more than it shows, so this bounds
+    #: the GitHub round trips to the handful actually put in front of the model.
+    hydrate_chunk_limit: int = 12
+
     # ----------------------------------------------------------------- embeddings ----
     embedding_provider: str = "hash"
     embedding_model: str = "all-MiniLM-L6-v2"
