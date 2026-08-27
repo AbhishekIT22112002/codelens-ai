@@ -47,8 +47,11 @@ from __future__ import annotations
 import importlib
 import os
 import socket
+import threading
 import time
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, Final
 
 from celery.exceptions import Ignore, Retry, SoftTimeLimitExceeded
@@ -118,7 +121,23 @@ logger = get_logger(__name__)
 #: worker is exactly the double-analysis this module exists to prevent. A worker that is
 #: *killed* leaves the lock to time out on its own, and ``reap_stale_jobs`` cleans up the
 #: row behind it.
-LOCK_TTL_SECONDS: Final[float] = float(settings.analysis_timeout_seconds + 180)
+#: How long a claim survives without being renewed.
+#:
+#: This used to be ``analysis_timeout_seconds + 180`` -- long enough to cover the
+#: slowest imaginable analysis, because nothing renewed it. That made the TTL the
+#: recovery time after a worker DIES: a segfaulting or OOM-killed child left its job
+#: claimed for 33 minutes, no re-dispatch could take it (the claim is rejected), and
+#: the reaper correctly reported nothing to reap because the lock had not expired.
+#:
+#: With ``_lock_heartbeat`` renewing it while the job actually runs, the TTL no longer
+#: has to cover the work -- only the gap between two heartbeats. So it is short, and a
+#: dead worker's job becomes reclaimable in about two minutes instead of half an hour.
+#: A long analysis is unaffected: it keeps renewing for as long as it is alive.
+LOCK_TTL_SECONDS: Final[float] = 120.0
+
+#: Renewal interval. A third of the TTL, so two consecutive heartbeats can fail --
+#: a Redis blip, a slow database -- before the lock is actually lost.
+LOCK_HEARTBEAT_SECONDS: Final[float] = LOCK_TTL_SECONDS / 3.0
 
 #: Shared reliability configuration for every task in this module (contract section 9).
 TASK_DEFAULTS: Final[dict[str, Any]] = {
@@ -307,7 +326,9 @@ def _run_job(
             )
 
         runner = _orchestrator(runner_name)
-        with session_scope() as db:
+        # The heartbeat spans the whole run: the claim is renewed for as long as this
+        # worker is alive, and stops the moment it is not.
+        with _lock_heartbeat(job_id, lock), session_scope() as db:
             job = JobRepo(db).get_or_404(job_id)
             runner(db, job)
             final_status = job.status.value
@@ -364,6 +385,51 @@ def _run_job(
         if lock is not None:
             lock.release()
         clear_request_context()
+
+
+@contextmanager
+def _lock_heartbeat(
+    job_id: uuid.UUID | str,
+    lock: JobLock | None,
+) -> Iterator[None]:
+    """Keep a running job's claim alive, on both the row and the Redis lock.
+
+    The two expire together by design (see ``workers.locking``), so both are renewed
+    here. A failure to renew is logged and retried on the next beat rather than raised:
+    losing the lock is recoverable -- the reaper requeues the job -- while killing a
+    healthy analysis over one slow Redis call is not.
+
+    The thread is a daemon and is joined on exit, so it cannot outlive the task and
+    keep refreshing a lock nobody holds.
+    """
+    stop = threading.Event()
+
+    def beat() -> None:
+        while not stop.wait(LOCK_HEARTBEAT_SECONDS):
+            try:
+                with session_scope() as db:
+                    jobs = JobRepo(db)
+                    job = jobs.get(job_id)
+                    # Gone or finished: nothing left to hold.
+                    if job is None or bool(job.is_terminal):
+                        return
+                    jobs.extend_lock(job, ttl=LOCK_TTL_SECONDS)
+                if lock is not None:
+                    lock.extend()
+            except Exception as exc:  # noqa: BLE001 - a failed beat must not kill the job
+                logger.warning(
+                    "lock_heartbeat_failed",
+                    job_id=str(job_id),
+                    error=redact_error(exc),
+                )
+
+    thread = threading.Thread(target=beat, name=f"job-heartbeat-{str(job_id)[:8]}", daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        thread.join(timeout=5)
 
 
 def _record_failure(job_id: str, exc: BaseException, *, timeout: bool = False) -> str:
