@@ -55,7 +55,7 @@ jobs:
         uses: docker/setup-buildx-action@v4
 
       - name: Build codelens/backend
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           # Repository root — required so analyzer/ and ml/ are inside the
           # context. See the header.
@@ -85,7 +85,7 @@ jobs:
         uses: docker/setup-buildx-action@v4
 
       - name: Build codelens/web
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           # `file` is deliberately omitted: the action defaults it to
           # `{context}/Dockerfile`. An explicit `file:` here would be ambiguous,
