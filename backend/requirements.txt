@@ -45,7 +45,7 @@ prometheus-client==0.26.0
 # boto3 rather than signing SigV4 over httpx by hand: it also resolves and REFRESHES
 # EC2 instance-role credentials from IMDSv2, which is the whole reason the deployment
 # needs no LLM API key at all.
-boto3==1.43.81
+boto3==1.43.82
 
 # --- Vector store --------------------------------------------------------------------
 qdrant-client==1.19.0
