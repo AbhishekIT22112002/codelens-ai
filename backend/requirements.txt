@@ -11,17 +11,17 @@
 fastapi==0.141.1
 uvicorn[standard]==0.52.4
 python-multipart==0.0.32
-sse-starlette==3.4.8
+sse-starlette==3.4.11
 
 # --- Validation / settings -----------------------------------------------------------
-pydantic==2.13.4
+pydantic==2.13.5
 pydantic-settings==2.15.0
 email-validator==2.3.0
 
 # --- Persistence ---------------------------------------------------------------------
 sqlalchemy==2.0.52
-alembic==1.19.1
-psycopg[binary]==3.3.4
+alembic==1.19.2
+psycopg[binary]==3.3.5
 
 # --- Queue / cache -------------------------------------------------------------------
 redis==8.1.0
@@ -45,7 +45,7 @@ prometheus-client==0.26.0
 # boto3 rather than signing SigV4 over httpx by hand: it also resolves and REFRESHES
 # EC2 instance-role credentials from IMDSv2, which is the whole reason the deployment
 # needs no LLM API key at all.
-boto3==1.43.81
+boto3==1.43.92
 
 # --- Vector store --------------------------------------------------------------------
 qdrant-client==1.19.0
@@ -53,7 +53,7 @@ qdrant-client==1.19.0
 # --- Utilities -----------------------------------------------------------------------
 tenacity==9.1.4
 orjson==3.12.0
-GitPython==3.1.60
+GitPython==3.1.62
 
 # --- Optional: OpenTelemetry ---------------------------------------------------------
 # app/core/telemetry.py imports these lazily and no-ops when they are absent, so they are
