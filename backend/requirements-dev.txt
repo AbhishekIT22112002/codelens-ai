@@ -6,20 +6,20 @@
 -r requirements.txt
 
 # --- Test runner ---------------------------------------------------------------------
-pytest==9.1.1
-pytest-asyncio==1.4.0
+pytest==9.2.0
+pytest-asyncio==1.5.0
 pytest-cov==7.1.0
-pytest-mock==3.15.1
+pytest-mock==3.17.0
 
 # --- Test doubles / fixtures ---------------------------------------------------------
 respx==0.23.1
 freezegun==1.5.5
-faker==40.37.0
-fakeredis==2.37.1
+faker==40.54.0
+fakeredis==2.40.0
 
 # --- Lint / format / type-check ------------------------------------------------------
-ruff==0.16.4
-mypy==2.3.1
+ruff==0.17.6
+mypy==2.4.1
 
 # --- Type stubs ----------------------------------------------------------------------
 types-requests==2.33.0.20260712
